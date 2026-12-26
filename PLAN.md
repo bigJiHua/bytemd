@@ -279,7 +279,8 @@ Worker 核心、显式安装生成、桌面生产验证、可选尺寸隔离和�
   - registry 同步有延迟：发布后约 1 分钟元数据仍是旧值，约 3 分钟版本可见，约 5 分钟 tarball 可下载。期间曾据一次查询误判为“未发布”，以绕过缓存并重试的请求为准。
   - CI：fork 以来 GitHub Actions 成功运行数为 0。原因两处，均已修复：① `bf6a4f4`，三个工作流给 `pnpm/action-setup` 同时写了 `version` 与 `packageManager`，action 报 “Multiple versions of pnpm specified”。② `8a79d91`，修复后卡在 `git diff --exit-code`：本机 `packages/plugin-math-ssr/locales` 是未跟踪的符号链接，生成器用 `lstat` 判定无 locale 并从清单删除 locales，CI 上是真实目录则要加回。改为跟随链接且要求目标在工作区内，补回归用例，脚本测试 51/51（覆盖率语句 86.86%、分支 86.75%、函数 81.57%）。`8a79d91` 上 `test`、`style`、`bundlewatch` 全部通过。
   - `plugin-math-ssr` 的清单自此带 locales 导出与打包目录；该插件仍是已发布的 1.22.0，未重新发布。
-  - 遗留：本机 `packages/plugin-math-ssr/{locales,src/utils}` 与 `packages/{gfm,math,math-ssr,mermaid}/src/locales` 仍是未跟踪的符号链接，`pnpm pack` 会整体忽略链接的 `locales` 目录，下次在本机发布插件前须先恢复为被跟踪的真实文件。未打 `v1.22.6` 标签；README 体积表待补 1.22.6；主站/Admin 需把核心与 vue-next 升到 `^1.22.6`，升级后可删除 `fix-bytemd-block.mjs`。
+  - 本机镜像目录联接已处理：`packages/plugin-math-ssr/{locales,src/locales,src/utils}` 与 `packages/{gfm,math,mermaid}/src/locales` 原是未跟踪的目录联接，`pnpm pack` 会整体忽略联接的目录。已逐个替换为与源目录逐字节一致的真实目录（只删联接本身，源目录未动），git 状态不变、无需提交。复核：`packages/` 下无链接，`plugin-math-ssr` 打包 22 个条目含 14 个 locale 文件，14 个 tarball 均无链接条目；完整构建、311/311、脚本 51/51、`generate:check` 与 `test:packages`（`audit/prod-perf-packages-8PHfgv/`）通过。
+  - 遗留：未打 `v1.22.6` 标签；README 体积表待补 1.22.6；主站/Admin 需把核心与 vue-next 升到 `^1.22.6`，升级后可删除 `fix-bytemd-block.mjs`。
 
 - 2026-12-26 CM5 最终验收与 `1.22.6` 发包准备（独立复核下一条的修复；本条写就时尚未提交、未发布，提交与发布见上一条）。
 
