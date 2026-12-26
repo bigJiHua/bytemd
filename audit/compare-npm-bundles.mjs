@@ -103,6 +103,7 @@ const results = {
   vite,
   upstream: await measure('upstream', 'bytemd', '1.22.0'),
   fork: await measure('fork', '@jihua/bytemd', '1.22.4'),
+  forkLatest: await measure('fork-latest', '@jihua/bytemd', '1.22.6'),
 }
 const report = JSON.stringify(results, null, 2)
 await fs.writeFile(path.join(output, 'sizes.json'), report)

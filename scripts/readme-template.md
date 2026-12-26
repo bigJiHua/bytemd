@@ -160,9 +160,10 @@ The npm unpacked size counts all archive entries, including CommonJS and ESM bui
 | Published core | npm unpacked bytes | npm files | Minified JS (gzip) | Minified CSS (gzip) | Combined gzip |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `bytemd@1.22.0` | 3,176,737 | 49 | 609,005 (187,940) | 14,250 (3,512) | 191,452 |
-| `{{{names.bytemd}}}@1.22.4` | 4,503,853 | 115 | 681,243 (217,841) | 27,165 (5,718) | 223,559 |
+| `{{{names.bytemd}}}@1.22.4` | 4,503,853 | 115 | 681,528 (217,984) | 27,165 (5,718) | 223,702 |
+| `{{{names.bytemd}}}@1.22.6` | 4,583,544 | 141 | 686,791 (219,894) | 27,262 (5,753) | 225,647 |
 
-The fork added 32,107 gzip bytes (+16.8%) in this editor build. Both builds used a vanilla JS `Editor` with change handling and `dist/index.css`, without plugins or optional themes. On 2026-12-23, Node 24.22.2 and npm 11.19.1 ran the comparison with Vite 5.4.21. Vite bundled dependencies and minified for ES2020. Sizes are in bytes, with gzip level 9 applied to each asset separately.
+Against upstream, the `1.22.4` fork build is 32,250 gzip bytes (+16.8%) larger and `1.22.6` adds another 1,945 (+0.87%). All builds used a vanilla JS `Editor` with change handling and `dist/index.css`, without plugins or optional themes. On 2026-12-26, Node 24.22.2 and npm 11.19.1 ran the comparison with Vite 5.4.21. Vite bundled dependencies and minified for ES2020. Sizes are in bytes, with gzip level 9 applied to each asset separately.
 
 To reproduce the comparison, install the workspace dependencies with `pnpm install --frozen-lockfile` and run `node audit/compare-npm-bundles.mjs` from the repository root. The script installs each published version separately and saves the resolved lockfiles, bundles and `sizes.json` in the printed directory. Dependency resolution and entry choices can change the result. [Comparison script](https://github.com/bigJiHua/bytemd/blob/main/audit/compare-npm-bundles.mjs)
 

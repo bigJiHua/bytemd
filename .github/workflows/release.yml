@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx changelogithub
+      # Notes start after the previous v* tag. The fork imported upstream history
+      # up to 2a3046a (upstream v1.22.0), so the first fork release starts there
+      # instead of at the first imported commit.
+      - run: |
+          npx changelogithub --from "$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || echo 2a3046a)"
         env:
           GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
