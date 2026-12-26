@@ -9,11 +9,11 @@
     "preview": "nuxt preview"
   },
   "devDependencies": {
-    "nuxt": "3.0.0-rc.4"
+    "nuxt": "3.21.11"
   },
   "dependencies": {
-    "@bytemd/plugin-gfm": "latest",
-    "@bytemd/vue-next": "latest",
-    "bytemd": "latest"
+    "@jihua/bytemd": "^1.22.4",
+    "@jihua/bytemd-plugin-gfm": "^1.22.0",
+    "@jihua/bytemd-vue-next": "^1.22.5"
   }
 }

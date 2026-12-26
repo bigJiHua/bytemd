@@ -1,3 +1,4 @@
+import { mapPackageName } from './publish-jihua.mjs'
 import _ from 'lodash-es'
 import mustache from 'mustache'
 import fs from 'node:fs/promises'
@@ -10,6 +11,8 @@ const markers = (name) => [
   `<!-- bytemd:${name}:start -->`,
   `<!-- bytemd:${name}:end -->`,
 ]
+const guideNotice =
+  '<!-- Generated from scripts/readme-template.md by pnpm generate. -->'
 
 export function replaceRegion(source, name, content) {
   const [start, end] = markers(name)
@@ -272,6 +275,9 @@ export async function planGeneration(root = rootDir) {
   const plugins = packages.filter(({ directory }) =>
     directory.startsWith('plugin-'),
   )
+  const names = Object.fromEntries(
+    packages.map(({ directory, pkg }) => [directory, mapPackageName(pkg.name)]),
+  )
   const template = await read('scripts/plugin-template.md')
   for (const { directory, pkg } of plugins) {
     const destination = `packages/${directory}/README.md`
@@ -283,18 +289,21 @@ export async function planGeneration(root = rootDir) {
       continue
     }
     if (template === undefined) throw new Error('Missing plugin template.')
-    const name = directory.slice('plugin-'.length)
+    const name = directory.slice('plugin-'.length).replace(/-ssr$/, '')
+    const style = {
+      math: { dependency: 'katex@0.16', path: 'katex/dist/katex.css' },
+      highlight: {
+        dependency: 'highlight.js@11',
+        path: 'highlight.js/styles/default.css',
+      },
+    }[name]
     const rendered = await prettier.format(
       mustache.render(template, {
-        name,
-        packageName: pkg.name,
-        importedName: _.camelCase(name.replace(/-ssr$/, '')),
+        packageName: names[directory],
+        coreName: names.bytemd,
+        importedName: _.camelCase(name),
         desc: pkg.description,
-        header: directory.startsWith('plugin-math')
-          ? 'import "katex/dist/katex.css"'
-          : directory.startsWith('plugin-highlight')
-            ? 'import "highlight.js/styles/default.css"'
-            : '',
+        style,
       }),
       {
         parser: 'markdown',
@@ -317,7 +326,7 @@ export async function planGeneration(root = rootDir) {
     )
   }
   const table = [
-    '| Package | Status | Description |',
+    '| Package | npm latest | Description |',
     '| --- | --- | --- |',
     ...plugins
       .filter(({ pkg }) => !pkg.private)
@@ -325,25 +334,46 @@ export async function planGeneration(root = rootDir) {
         const repo =
           (typeof pkg.repository === 'string'
             ? pkg.repository
-            : pkg.repository?.url) ?? 'https://github.com/bytedance/bytemd.git'
+            : pkg.repository?.url) ?? 'https://github.com/bigJiHua/bytemd.git'
         const url = repo.replace(/^git\+/, '').replace(/\.git$/, '')
+        const name = names[directory]
         const description = _.upperFirst(
           (pkg.description ?? '').replace(/^ByteMD plugin to /, ''),
         )
           .replace(/\r?\n/g, ' ')
           .replace(/\|/g, '\\|')
-        return `| [${pkg.name}](${url}/tree/main/packages/${directory}) | [![npm](https://img.shields.io/npm/v/${pkg.name}.svg?label=)](https://npm.im/${pkg.name}) | ${description} |`
+        return `| [${name}](${url}/tree/main/packages/${directory}) | [![npm](https://img.shields.io/npm/v/${name}/latest.svg?label=)](https://npm.im/${name}) | ${description} |`
       }),
   ].join('\n')
+  const templateSource = await read('scripts/readme-template.md')
+  let guide
+  if (templateSource !== undefined) {
+    if (!templateSource.includes(markers('plugins')[0]))
+      throw new Error('README template needs plugins markers.')
+    // Mustache silently replaces unknown package names with empty strings.
+    for (const [type, key] of mustache.parse(templateSource)) {
+      if (type !== 'text' && !_.has({ names }, key))
+        throw new Error(`Unknown README template variable: ${key}`)
+    }
+    const newline = templateSource.includes('\r\n') ? '\r\n' : '\n'
+    guide =
+      guideNotice +
+      newline +
+      newline +
+      mustache.render(templateSource, { names })
+  }
   for (const destination of [
     'README.md',
     'docs/index.md',
     'packages/bytemd/README.md',
   ]) {
     const before = await read(destination)
-    if (before === undefined) continue
-    if (!before.includes(markers('plugins')[0])) preservedDocs.push(destination)
-    add(destination, before, replaceRegion(before, 'plugins', table))
+    if (guide === undefined && before?.startsWith(guideNotice))
+      throw new Error('Missing scripts/readme-template.md.')
+    const source = guide ?? before
+    if (source === undefined) continue
+    if (!source.includes(markers('plugins')[0])) preservedDocs.push(destination)
+    add(destination, before, replaceRegion(source, 'plugins', table))
   }
   return { root, changes, preservedDocs }
 }

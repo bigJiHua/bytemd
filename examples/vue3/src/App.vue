@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Editor } from '@bytemd/vue-next'
-import gfm from '@bytemd/plugin-gfm'
-import 'bytemd/dist/index.css'
+import { AsyncEditor } from '@jihua/bytemd-vue-next/async'
+import gfm from '@jihua/bytemd-plugin-gfm'
+import '@jihua/bytemd/dist/index.css'
 
 let content = ref('')
 
@@ -15,7 +15,7 @@ const handleChange = (v: string) => {
 
 <template>
   <main>
-    <Editor :value="content" :plugins="plugins" @change="handleChange" />
+    <AsyncEditor :value="content" :plugins="plugins" @change="handleChange" />
   </main>
 </template>
 

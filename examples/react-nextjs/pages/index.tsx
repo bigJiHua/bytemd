@@ -1,9 +1,13 @@
 import styles from '../styles/Home.module.css'
-import pluginGfm from '@bytemd/plugin-gfm'
-import { Editor } from '@bytemd/react'
+import pluginGfm from '@jihua/bytemd-plugin-gfm'
+import { Editor } from '@jihua/bytemd-react'
 import type { NextPage } from 'next'
 import Head from 'next/head'
 import { useMemo, useState } from 'react'
+
+async function uploadImages(files: File[]) {
+  return files.map(() => ({ url: 'https://picsum.photos/200/300' }))
+}
 
 const Home: NextPage = () => {
   const [value, setValue] = useState('')
@@ -21,14 +25,7 @@ const Home: NextPage = () => {
       <Editor
         value={value}
         plugins={plugins}
-        uploadImages={async (files) => {
-          // upload images here
-          return [
-            {
-              url: 'https://picsum.photos/200/300',
-            },
-          ]
-        }}
+        uploadImages={uploadImages}
         onChange={(v) => {
           setValue(v)
         }}

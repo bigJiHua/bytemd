@@ -116,7 +116,12 @@ test('new plugin README/default config/license are created and a second run chan
   const f = await fixture(t)
   await applyGeneration(await planGeneration(f.root))
   const readme = await f.read('packages/plugin-math/README.md')
-  assert.match(readme, /import math from '@bytemd\/plugin-math'/)
+  assert.match(readme, /import math from '@jihua\/bytemd-plugin-math'/)
+  assert.match(readme, /import \{ Editor \} from '@jihua\/bytemd'/)
+  assert.match(
+    readme,
+    /npm install @jihua\/bytemd@1 @jihua\/bytemd-plugin-math@1/,
+  )
   assert.match(readme, /import 'katex\/dist\/katex.css'/)
   assert.match(readme, /<!-- bytemd:usage:start -->/)
   assert.equal(
@@ -131,6 +136,51 @@ test('new plugin README/default config/license are created and a second run chan
   assert.deepEqual(second.changes, [])
   await applyGeneration(second)
   assert.equal(await f.read('packages/plugin-math/README.md'), readme)
+})
+
+test('one template regenerates identical fork guides, including missing and stale files', async (t) => {
+  const f = await fixture(t)
+  await f.write(
+    'scripts/readme-template.md',
+    `npm install {{{names.bytemd}}}@1 {{{names.plugin-math}}}@1\n\n${region}\n`,
+  )
+  await fs.unlink(path.join(f.root, 'docs/index.md'))
+  await applyGeneration(await planGeneration(f.root))
+  const guide = await f.read('README.md')
+  assert.match(
+    guide,
+    /npm install @jihua\/bytemd@1 @jihua\/bytemd-plugin-math@1/,
+  )
+  assert.match(guide, /https:\/\/npm.im\/@jihua\/bytemd-plugin-math/)
+  assert.equal(await f.read('docs/index.md'), guide)
+  assert.equal(await f.read('packages/bytemd/README.md'), guide)
+  assert.deepEqual((await planGeneration(f.root)).changes, [])
+  await f.write('docs/index.md', 'npm install bytemd')
+  const repair = await planGeneration(f.root)
+  assert.deepEqual(
+    repair.changes.map((change) => change.path),
+    ['docs/index.md'],
+  )
+  await applyGeneration(repair)
+  assert.equal(await f.read('docs/index.md'), guide)
+  await fs.unlink(path.join(f.root, 'scripts/readme-template.md'))
+  await assert.rejects(
+    planGeneration(f.root),
+    /Missing scripts\/readme-template/,
+  )
+})
+
+test('a typo or missing plugin table in the guide template fails before writing', async (t) => {
+  const f = await fixture(t)
+  const original = await f.read('README.md')
+  await f.write('scripts/readme-template.md', `{{{names.missing}}}\n${region}`)
+  await assert.rejects(
+    planGeneration(f.root),
+    /Unknown README template variable/,
+  )
+  await f.write('scripts/readme-template.md', '{{{names.bytemd}}}')
+  await assert.rejects(planGeneration(f.root), /needs plugins markers/)
+  assert.equal(await f.read('README.md'), original)
 })
 
 test('generation migrates legacy Svelte exports without changing custom runtime entries', async (t) => {
@@ -167,7 +217,7 @@ test('unmarked plugin docs and manual text outside generated regions survive upd
   const marked = await f.read('packages/plugin-math/README.md')
   assert(marked.startsWith('custom intro\n'))
   assert(marked.endsWith('custom async failures\n'))
-  assert.match(marked, /import math from '@bytemd\/plugin-math'/)
+  assert.match(marked, /import math from '@jihua\/bytemd-plugin-math'/)
 })
 
 test('locale exports are only generated for packages that ship locale data', async (t) => {

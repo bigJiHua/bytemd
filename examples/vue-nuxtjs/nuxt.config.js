@@ -32,6 +32,11 @@ export default {
   // Modules: https://go.nuxtjs.dev/config-modules
   modules: [],
 
-  // Build Configuration: https://go.nuxtjs.dev/config-build
-  build: {},
+  // Webpack 4 cannot resolve unified's package imports. Use the bundled CJS
+  // entries and share the core's viewer exports with the Vue wrapper.
+  alias: {
+    '@jihua/bytemd-vue$': require.resolve('@jihua/bytemd-vue'),
+    bytemd$: require.resolve('@jihua/bytemd'),
+    'bytemd/viewer$': require.resolve('@jihua/bytemd'),
+  },
 }

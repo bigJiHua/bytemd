@@ -13,12 +13,19 @@
   import en from '../locales/en.json'
   import { debounce, throttle } from './debounce'
   import {
+    bindEditorInput,
+    prepareEdit,
     createCodeMirror,
     cancelEditorInteractions,
     createEditorUtils,
+    fileHostKey,
+    type FileHost,
     getBuiltinActions,
     getHeadingToolAction,
+    handleFileDrop,
     handleImageUpload,
+    invalidateImageUploads,
+    invalidatePendingFiles,
   } from './editor'
   import Help from './help.svelte'
   import { icons } from './icons'
@@ -33,11 +40,16 @@
     EditorProps as Props,
   } from './types'
   import Viewer from './viewer.svelte'
-  import type { Editor, KeyMap } from 'codemirror'
+  import type {
+    Editor as CodeMirrorEditor,
+    EditorEventMap,
+    KeyMap,
+  } from 'codemirror'
   import type { Root } from 'hast'
   import {
     onMount,
     createEventDispatcher,
+    getContext,
     onDestroy,
     tick,
     afterUpdate,
@@ -45,6 +57,7 @@
   } from 'svelte'
 
   export let value: Props['value'] = ''
+  export let documentId: Props['documentId'] = undefined
   export let plugins: NonNullable<Props['plugins']> = []
   export let sanitize: Props['sanitize'] = undefined
   export let remarkRehype: Props['remarkRehype'] = undefined
@@ -62,6 +75,7 @@
 
   $: mergedLocale = { ...en, ...locale }
   const dispatch = createEventDispatcher<{ change: { value: string } }>()
+  const fileHost = getContext<FileHost | undefined>(fileHostKey)
 
   $: actions = getBuiltinActions(mergedLocale, plugins, uploadImages)
   // Tool 面板专属条目：标题动作已从工具栏移除，只在面板里出现
@@ -83,7 +97,7 @@
   let containerWidth = typeof window !== 'undefined' ? window.innerWidth : 800 // TODO: first screen
 
   let codemirror: ReturnType<typeof createCodeMirror>
-  let editor: Editor
+  let editor: CodeMirrorEditor
   let activeTab: false | 'write' | 'preview'
   let fullscreen = false
   let sidebar: false | 'help' | 'toc' = false
@@ -94,7 +108,13 @@
   let stopDrag: (() => void) | undefined
   let resizeObserver: ResizeObserver | undefined
   let destroyed = false
+  let editorInput: ReturnType<typeof bindEditorInput>
   let appliedPlugins: BytemdPlugin[] | undefined
+  let appliedActions: typeof actions | undefined
+  let appliedDocumentId = documentId
+  let appliedUploader = uploadImages
+  let appliedReadOnly = editorConfig?.readOnly
+  let readOnly = !!appliedReadOnly
   const refreshEditor = throttle(() => {
     editor?.refresh()
   }, 100)
@@ -158,6 +178,7 @@
       editor,
       root,
       isDestroyed: () => destroyed,
+      ...fileHost,
       // @ts-ignore
       ...createEditorUtils(codemirror, editor),
     }
@@ -175,7 +196,6 @@
   let keyMap: KeyMap = {}
 
   function on() {
-    // console.log('on', plugins);
     const effectContext: BytemdEditorContext = {
       codemirror,
       editor,
@@ -184,7 +204,10 @@
       isDestroyed: () => destroyed,
     }
     host()!.cbs = plugins.map((p) => p.editorEffect?.(effectContext))
+  }
 
+  function bindShortcuts() {
+    if (appliedActions) editor.removeKeyMap(keyMap)
     keyMap = {}
     // 递归收集快捷键（含下拉子项），否则动作收进下拉后其快捷键会丢失
     const collectShortcuts = (items: typeof actions.leftActions): void => {
@@ -192,7 +215,7 @@
         if (!handler) return
         if (handler.type === 'action' && handler.shortcut) {
           keyMap[handler.shortcut] = () => {
-            handler.click(context)
+            if (prepareEdit(context)) handler.click(context)
           }
         }
         if (handler.type === 'dropdown') collectShortcuts(handler.actions)
@@ -200,19 +223,15 @@
     }
     collectShortcuts(actions.leftActions)
     editor.addKeyMap(keyMap)
+    appliedActions = actions
   }
+
   function off() {
-    // console.log('off', plugins);
     const state = host()
-    if (!state) {
-      editor?.removeKeyMap(keyMap) // onDestroy runs at SSR, optional chaining here
-      return
-    }
+    if (!state) return
     const cleanups = state.cbs
     state.cbs = []
     cleanups.forEach((cb) => cb && cb())
-
-    editor?.removeKeyMap(keyMap) // onDestroy runs at SSR, optional chaining here
   }
 
   let debouncedValue = value
@@ -235,18 +254,45 @@
   }
   $: setDebouncedValue(value)
 
-  $: if (editor && value !== editor.getValue()) {
-    editor.setValue(value)
+  function discardPendingEdits() {
+    invalidatePendingFiles(editor)
+    editorInput.discard()
+  }
+
+  $: if (editor && appliedUploader !== uploadImages) {
+    appliedUploader = uploadImages
+    invalidateImageUploads(editor)
+  }
+
+  $: if (editor && appliedReadOnly !== editorConfig?.readOnly) {
+    appliedReadOnly = editorConfig?.readOnly
+    editor.setOption('readOnly', appliedReadOnly ?? false)
+  }
+
+  $: if (editor) {
+    const switched = !Object.is(appliedDocumentId, documentId)
+    const replaced = value !== editor.getValue()
+    appliedDocumentId = documentId
+    if (switched || replaced) {
+      discardPendingEdits()
+      editor.operation(() => {
+        if (replaced) editor.setValue(value)
+        else editor.setCursor({ line: editor.firstLine(), ch: 0 })
+        editor.clearHistory()
+      })
+    }
   }
 
   beforeUpdate(() => {
     if (editor && appliedPlugins !== plugins) off()
   })
   afterUpdate(() => {
-    if (editor && !destroyed && appliedPlugins !== plugins) {
+    if (!editor || destroyed) return
+    if (appliedPlugins !== plugins) {
       on()
       appliedPlugins = plugins
     }
+    if (appliedActions !== actions) bindShortcuts()
   })
 
   // Scroll sync vars
@@ -292,6 +338,7 @@
       ...editorConfig,
       placeholder,
     })
+    editorInput = bindEditorInput(editor)
 
     // https://github.com/codemirror/CodeMirror/issues/2428#issuecomment-39315423
     // https://github.com/codemirror/CodeMirror/issues/988#issuecomment-392232020
@@ -300,13 +347,21 @@
       'Shift-Tab': 'indentLess',
     })
 
-    const changeHandler = () => {
+    const changeHandler: EditorEventMap['change'] = (_, change) => {
+      if (change.origin === 'setValue') discardPendingEdits()
       const nextValue = editor.getValue()
       previewMatchesEditor = nextValue === renderedValue
       invalidateScrollMap()
       dispatch('change', { value: nextValue })
     }
+    const optionHandler: EditorEventMap['optionChange'] = (_, option) => {
+      if (option !== 'readOnly') return
+      readOnly = editor.isReadOnly()
+      if (readOnly) discardPendingEdits()
+    }
     editor.on('change', changeHandler)
+    editor.on('optionChange', optionHandler)
+    editor.on('swapDoc', discardPendingEdits)
 
     let map: ScrollMap | undefined
     let dirty = true
@@ -420,32 +475,36 @@
     const fonts = document.fonts
     fonts?.addEventListener('loadingdone', invalidateScrollMap)
 
-    // handle image drop and paste
-    const handleImages = async (
-      e: Event,
-      itemList: DataTransferItemList | undefined,
-    ) => {
-      if (!uploadImages) return
+    const handleImages = (event: Event, data: DataTransfer | null) => {
+      if (!uploadImages || !data || event.defaultPrevented) return false
+      const files = Array.from(data.files ?? []).filter((file) =>
+        file.type.startsWith('image/'),
+      )
+      if (!files.length) {
+        for (const item of Array.from(data.items ?? [])) {
+          if (!item.type.startsWith('image/')) continue
+          const file = item.getAsFile()
+          if (file) files.push(file)
+        }
+      }
+      if (!files.length) return false
+      event.preventDefault()
+      void handleImageUpload(context, uploadImages, files)
+      return true
+    }
 
-      const files = Array.from(itemList ?? [])
-        .map((item) => {
-          if (item.type.startsWith('image/')) {
-            return item.getAsFile()
-          }
-        })
-        .filter((f): f is File => f != null)
-
-      if (files.length) {
-        e.preventDefault() // important
-        await handleImageUpload(context, uploadImages, files)
+    const dropHandler = (_: CodeMirrorEditor, event: DragEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[cm-ignore-events="true"]')
+      )
+        return
+      if (!handleImages(event, event.dataTransfer)) {
+        void handleFileDrop(context, event)
       }
     }
-
-    const dropHandler: Parameters<Editor['on']>[1] = (_, e) => {
-      handleImages(e, e.dataTransfer?.items)
-    }
-    const pasteHandler: Parameters<Editor['on']>[1] = (_, e) => {
-      handleImages(e, e.clipboardData?.items)
+    const pasteHandler = (_: CodeMirrorEditor, event: ClipboardEvent) => {
+      handleImages(event, event.clipboardData)
     }
     editor.on('drop', dropHandler)
     editor.on('paste', pasteHandler)
@@ -469,6 +528,8 @@
       fonts?.removeEventListener('loadingdone', invalidateScrollMap)
       invalidateScrollMap = updateObservedLayout = () => {}
       editor.off('change', changeHandler)
+      editor.off('optionChange', optionHandler)
+      editor.off('swapDoc', discardPendingEdits)
       editor.off('scroll', editorScrollHandler)
       editor.off('drop', dropHandler)
       editor.off('paste', pasteHandler)
@@ -477,7 +538,11 @@
   })
   onDestroy(() => {
     destroyed = true
-    if (editor) cancelEditorInteractions(editor)
+    if (editor) {
+      invalidatePendingFiles(editor)
+      editorInput.destroy()
+      cancelEditorInteractions(editor)
+    }
     // Svelte 5 runs destroy callbacks after DOM removal, so the blur event
     // no longer reaches CodeMirror. Clear the blink interval handle directly
     // so a focused, detached editor cannot keep it (and its DOM) alive.
@@ -491,6 +556,7 @@
     editor?.getInputField().blur()
     setDebouncedValue?.cancel()
     refreshEditor.cancel()
+    editor?.removeKeyMap(keyMap)
     off()
     stopDrag?.()
     resizeObserver?.disconnect()
@@ -512,9 +578,9 @@
     {activeTab}
     {sidebar}
     {fullscreen}
-    rightAfferentActions={actions.rightActions}
+    rightAfferentActions={readOnly ? [] : actions.rightActions}
     locale={mergedLocale}
-    actions={actions.leftActions}
+    actions={readOnly ? [] : actions.leftActions}
     on:tab={(e) => {
       const v = e.detail
       if (effectiveSplit) {
@@ -647,6 +713,7 @@
         actions={actions.leftActions}
         extraActions={[toolHeadingAction]}
         {context}
+        {readOnly}
         {narrow}
         visible={sidebar === 'help'}
       />

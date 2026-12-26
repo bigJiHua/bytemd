@@ -1,8 +1,12 @@
 import './App.css'
-import pluginGfm from '@bytemd/plugin-gfm'
-import { Editor } from '@bytemd/react'
-import 'bytemd/dist/index.css'
+import pluginGfm from '@jihua/bytemd-plugin-gfm'
+import { Editor } from '@jihua/bytemd-react'
+import '@jihua/bytemd/dist/index.css'
 import React, { useMemo, useState } from 'react'
+
+async function uploadImages(files: File[]) {
+  return files.map(() => ({ url: 'https://picsum.photos/200/300' }))
+}
 
 function App() {
   const [value, setValue] = useState('')
@@ -13,14 +17,7 @@ function App() {
       <Editor
         value={value}
         plugins={plugins}
-        uploadImages={async (files) => {
-          // upload images here
-          return [
-            {
-              url: 'https://picsum.photos/200/300',
-            },
-          ]
-        }}
+        uploadImages={uploadImages}
         onChange={(v) => {
           setValue(v)
         }}

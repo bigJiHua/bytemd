@@ -10,7 +10,7 @@ tags:
 # ByteMD 功能全览
 
 > 这份示例覆盖标准 Markdown、GFM 扩展、常用插件与 ByteMD 新增语法。
-> 预览区使用标准主题 `bytemd/dist/markdown.css`，编辑器外壳使用 `bytemd/dist/index.css`。
+> 预览区使用标准主题 `@jihua/bytemd/dist/markdown.css`，编辑器外壳使用 `@jihua/bytemd/dist/index.css`。
 
 ## 标题层级
 
@@ -24,9 +24,9 @@ tags:
 
 ## 文本样式
 
-这是一段普通文字，包含 **加粗**、*斜体*、~~删除线~~、`行内代码`、[行内链接](https://github.com/bytedance/bytemd 'ByteMD')、[引用式链接][bytemd]，以及转义的 \*星号\*。
+这是一段普通文字，包含 **加粗**、*斜体*、~~删除线~~、`行内代码`、[行内链接](https://github.com/bigJiHua/bytemd 'ByteMD')、[引用式链接][bytemd]，以及转义的 \*星号\*。
 
-[bytemd]: https://github.com/bytedance/bytemd
+[bytemd]: https://github.com/bigJiHua/bytemd
 
 ## 字号
 
@@ -101,7 +101,7 @@ tags:
 | 粗体 | 强调重点 | **bold** |
 | 斜体 | 轻量强调 | *italic* |
 | 行内代码 | 命令/标识符 | `npm run dev` |
-| 链接 | 跳转 | [ByteMD](https://github.com/bytedance/bytemd) |
+| 链接 | 跳转 | [ByteMD](https://github.com/bigJiHua/bytemd) |
 
 ## 代码
 
@@ -110,8 +110,8 @@ tags:
 ### TypeScript
 
 ```ts
-import gfm from '@bytemd/plugin-gfm'
-import { Editor } from 'bytemd'
+import gfm from '@jihua/bytemd-plugin-gfm'
+import { Editor } from '@jihua/bytemd'
 
 interface EditorOptions {
   target: HTMLElement
@@ -142,8 +142,8 @@ pnpm build
 
 ```json
 {
-  "name": "bytemd",
-  "version": "1.22.0",
+  "name": "@jihua/bytemd",
+  "version": "1.22.4",
   "features": ["markdown", "gfm", "math", "mermaid", "timeline"]
 }
 ```
@@ -173,7 +173,7 @@ plain text block
 
 ## GFM 扩展
 
-自动链接：https://github.com/bytedance/bytemd
+自动链接：https://github.com/bigJiHua/bytemd
 
 ~~删除线~~ 也会在 GFM 中生效。
 
@@ -243,4 +243,4 @@ graph TD
 
 ## 说明
 
-本示例覆盖 playground 默认启用的插件与内置语法。脚注需要额外启用 `@bytemd/plugin-footnotes`，未包含在此示例中。
+本示例覆盖 playground 默认启用的插件与内置语法。

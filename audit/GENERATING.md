@@ -25,7 +25,7 @@ pnpm dev
 | 包配置 | 补缺失的传统 ESM/CJS/UMD/type 出口、locale 别名和 files；核心包含 processor/worker/Svelte/CSS。保留已有自定义字段、条件出口、依赖、版本、作者和 repository，不强制改回上游。types 条件置于运行时条件前 |
 | TypeScript | 缺失时补默认 extends/include/rootDir/outDir/核心引用；已有 include、exclude、compilerOptions、扩展配置和引用保留。根 references 只追加缺失的包，识别 Windows 反斜线，保留额外项目 |
 | LICENSE | 从根 LICENSE 准备各包的忽略产物，仅有差异时写入 |
-| 插件列表 | 只更新根 README、docs/index、核心 README 的 `bytemd:plugins` 标记区域；私有插件不进公开表格 |
+| 共享文档 | 维护 `scripts/readme-template.md`，运行 `pnpm generate` 生成根 README、`docs/index.md` 和核心 README 三份普通文件。安装表、导入示例与插件列表共用发布脚本的 `mapPackageName`。`bytemd:plugins` 区域只列公开插件 |
 | 插件 README | 现有未标记文档完整保留。缺失 README 时从模板创建；带 `bytemd:usage` 标记的文档只更新使用示例区域。手写失败说明、灯箱契约、Options/Example 和标记外内容不覆盖 |
 | 格式 | `pnpm format` 单独执行。Windows/Unix 使用兼容的双引号 glob，覆盖 mjs 等源码；历史审计 JSON 与原始 playground Markdown fixture 不被格式器改写 |
 

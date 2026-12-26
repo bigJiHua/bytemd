@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -5,9 +6,8 @@
     <title>Bytemd without a bundler (ESM CDN)</title>
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/bytemd/dist/index.min.css"
+      href="https://cdn.jsdelivr.net/npm/@jihua/bytemd@1.22.4/dist/index.bundle.min.css"
     />
-    <link rel="stylesheet" href="https://unpkg.com/github-markdown-css" />
   </head>
   <body>
     <!--
@@ -17,19 +17,18 @@
       jsDelivr's on-the-fly ESM transform.
     -->
     <script type="module">
-      import Editor from 'https://cdn.jsdelivr.net/npm/bytemd/+esm'
-      import { default as gfm } from 'https://cdn.jsdelivr.net/npm/@bytemd/plugin-gfm/+esm'
+      import { Editor } from 'https://cdn.jsdelivr.net/npm/@jihua/bytemd@1.22.4/+esm'
+      import gfm from 'https://cdn.jsdelivr.net/npm/@jihua/bytemd-plugin-gfm@1.22.0/+esm'
 
-      let value = '# heading\n\nparagraph\n\n> blockquote'
       const editor = new Editor({
         target: document.body,
         props: {
-          value: value,
+          value: '# heading\n\nparagraph\n\n> blockquote',
           plugins: [gfm()],
         },
       })
-      editor.$on('change', function (e) {
-        value = e.detail.value
+      editor.$on('change', (event) => {
+        editor.$set({ value: event.detail.value })
       })
     </script>
   </body>

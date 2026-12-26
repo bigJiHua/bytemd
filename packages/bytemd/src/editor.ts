@@ -18,6 +18,7 @@ import useXml from 'codemirror-ssr/mode/xml/xml.js'
 import useYamlFrontmatter from 'codemirror-ssr/mode/yaml-frontmatter/yaml-frontmatter.js'
 import useYaml from 'codemirror-ssr/mode/yaml/yaml.js'
 import selectFiles from 'select-files'
+import { tick } from 'svelte'
 
 // CodeMirror's factory installs window listeners and owns measuring DOM.
 // Reuse the initialized runtime in a document; editor instances keep their
@@ -53,6 +54,113 @@ export function cancelEditorInteractions(editor: Editor) {
   }
 }
 
+const editorInputs = new WeakMap<
+  Editor,
+  {
+    prepareAction(): boolean
+    waitForInput(): Promise<void> | undefined
+  }
+>()
+
+export function bindEditorInput(editor: Editor) {
+  const { input } = (
+    editor as Editor & {
+      display: {
+        input: {
+          composing?: { range?: { clear(): void }; done?: boolean } | null
+          readDOMTimeout?: ReturnType<typeof setTimeout> | null
+          readFromDOMSoon?(): void
+          updateFromDOM?(): void
+          reset(): void
+        }
+      }
+    }
+  ).display
+  const field = editor.getInputField()
+  let resume: (() => void) | undefined
+  const isComposing = () => input.composing && !input.composing.done
+  const release = () => {
+    resume?.()
+    resume = undefined
+  }
+  const finishComposition = () => {
+    if (input.composing?.done) input.readFromDOMSoon?.()
+    if (!isComposing()) release()
+  }
+  function flushDOM() {
+    if (
+      input.readDOMTimeout == null ||
+      !input.updateFromDOM ||
+      isComposing() ||
+      editor.isReadOnly()
+    )
+      return false
+    input.composing = null
+    input.updateFromDOM()
+    return true
+  }
+  const beforeKey = (event: KeyboardEvent) => {
+    if (
+      !event.isComposing &&
+      (event.ctrlKey || event.metaKey || event.altKey || event.key.length > 1)
+    )
+      flushDOM()
+  }
+  field.addEventListener('compositionend', finishComposition)
+  field.addEventListener('blur', finishComposition)
+  if (input.updateFromDOM) field.addEventListener('keydown', beforeKey, true)
+  editorInputs.set(editor, {
+    prepareAction() {
+      if (isComposing()) return false
+      flushDOM()
+      return true
+    },
+    waitForInput() {
+      if (isComposing()) {
+        return new Promise<void>((resolve) => {
+          resume = resolve
+        })
+      }
+      if (flushDOM()) return tick()
+    },
+  })
+
+  function discard(destroying = false) {
+    release()
+    const { composing } = input
+    if (!composing && input.readDOMTimeout == null) return
+    const focused = composing && !composing.done && editor.hasFocus()
+    input.composing = null
+    composing?.range?.clear()
+    if (focused) field.blur()
+    if (input.readDOMTimeout != null) {
+      clearTimeout(input.readDOMTimeout)
+      input.readDOMTimeout = null
+    }
+    if (destroying) return
+    if (input.readFromDOMSoon) editor.refresh()
+    else input.reset()
+    if (
+      focused &&
+      editor.getOption('readOnly') !== 'nocursor' &&
+      field.ownerDocument.activeElement === field.ownerDocument.body
+    ) {
+      field.focus({ preventScroll: true })
+    }
+  }
+
+  return {
+    discard,
+    destroy() {
+      editorInputs.delete(editor)
+      field.removeEventListener('compositionend', finishComposition)
+      field.removeEventListener('blur', finishComposition)
+      field.removeEventListener('keydown', beforeKey, true)
+      discard(true)
+    },
+  }
+}
+
 export type EditorUtils = ReturnType<typeof createEditorUtils>
 
 export function createEditorUtils(
@@ -65,7 +173,7 @@ export function createEditorUtils(
      *
      * `text -> *text*`
      */
-    wrapText(before: string, after = before) {
+    wrapText(before: string, after = before, selectInSuffix?: string) {
       const range = editor.somethingSelected()
         ? editor.listSelections()[0] // only handle the first selection
         : editor.findWordAt(editor.getCursor())
@@ -77,21 +185,29 @@ export function createEditorUtils(
       const end = editor.indexFromPos(to)
       const fromBefore = editor.posFromIndex(Math.max(0, start - before.length))
       const toAfter = editor.posFromIndex(end + after.length)
-      const reversed =
-        editor.indexFromPos(range.anchor) > editor.indexFromPos(range.head)
-      let selectionStart: number
-
-      if (
+      const reversed = codemirror.cmpPos(range.anchor, range.head) > 0
+      const wrapped =
         start >= before.length &&
         editor.getRange(fromBefore, from) === before &&
         editor.getRange(to, toAfter) === after
-      ) {
-        editor.replaceRange(text, fromBefore, toAfter)
-        selectionStart = start - before.length
-      } else {
-        editor.replaceRange(before + text + after, from, to)
+      const replacement = wrapped ? text : before + text + after
+      const replaceFrom = wrapped ? fromBefore : from
+      const generation = editor.changeGeneration()
+      editor.replaceRange(replacement, replaceFrom, wrapped ? toAfter : to)
+      if (editor.changeGeneration() === generation) return
 
-        selectionStart = start + before.length
+      const offset = wrapped ? start - before.length : start
+      const replaceTo = editor.posFromIndex(offset + replacement.length)
+      if (editor.getRange(replaceFrom, replaceTo) !== replacement) return
+      const selectionStart = wrapped ? offset : offset + before.length
+      if (!wrapped && selectInSuffix && after.includes(selectInSuffix)) {
+        const target =
+          selectionStart + text.length + after.indexOf(selectInSuffix)
+        editor.setSelection(
+          editor.posFromIndex(target),
+          editor.posFromIndex(target + selectInSuffix.length),
+        )
+        return
       }
       const selectionFrom = editor.posFromIndex(selectionStart)
       const selectionTo = editor.posFromIndex(selectionStart + text.length)
@@ -112,15 +228,24 @@ export function createEditorUtils(
         codemirror.Pos(selection.from().line, 0),
         codemirror.Pos(selection.to().line),
       ] as const
-      const lines = editor.getRange(...range).split('\n')
-      editor.replaceRange(lines.map(replace).join('\n'), ...range)
-      editor.setSelection(...range)
+      const separator = editor.getDoc().lineSeparator()
+      const lines = editor.getRange(...range).split(separator)
+      const replacement = lines.map(replace).join(separator)
+      const generation = editor.changeGeneration()
+      editor.replaceRange(replacement, ...range)
+      if (
+        editor.changeGeneration() !== generation &&
+        editor.getRange(...range) === replacement
+      ) {
+        editor.setSelection(...range)
+      }
     },
     /**
      * Append a block based on the cursor position
      */
     appendBlock(content: string): Position {
       const cursor = editor.getCursor()
+      const lines = content.split(/\r\n?|\n/)
       // find the first blank line
 
       let emptyLine = -1
@@ -131,12 +256,14 @@ export function createEditorUtils(
         }
       }
       if (emptyLine === -1) {
-        // insert a new line to the bottom
-        editor.replaceRange('\n', codemirror.Pos(editor.lineCount()))
-        emptyLine = editor.lineCount()
+        // Keep both line breaks and the block in a single undo step.
+        const last = editor.lastLine()
+        const end = codemirror.Pos(last, editor.getLine(last).length)
+        editor.replaceRange(['', '', ...lines], end)
+        return codemirror.Pos(last + 2, 0)
       }
 
-      editor.replaceRange('\n' + content, codemirror.Pos(emptyLine))
+      editor.replaceRange(['', ...lines], codemirror.Pos(emptyLine))
       return codemirror.Pos(emptyLine + 1, 0)
     },
     /**
@@ -169,41 +296,185 @@ const getShortcutWithPrefix = (key: string, shift = false) => {
   return shiftPrefix + CmdPrefix + key
 }
 
-export async function handleImageUpload(
-  { editor, appendBlock, codemirror, isDestroyed }: BytemdEditorContext,
-  uploadImages: NonNullable<EditorProps['uploadImages']>,
-  files: File[],
+interface FileSession {
+  uploader: symbol
+  lastWrite?: Promise<void>
+}
+
+const fileSessions = new WeakMap<Editor, FileSession>()
+
+export const fileHostKey = Symbol('bytemd:fileHost')
+export type FileHost = { waitForFileCommit?: () => Promise<void> }
+
+function flushFileProps(context: BytemdEditorContext & FileHost) {
+  return context.waitForFileCommit && !context.isDestroyed?.()
+    ? context.waitForFileCommit().then(tick)
+    : tick()
+}
+
+export function invalidateImageUploads(editor: Editor) {
+  const session = fileSessions.get(editor)
+  if (session) session.uploader = Symbol()
+}
+
+export function invalidatePendingFiles(editor: Editor) {
+  fileSessions.delete(editor)
+}
+
+export function canEdit({ editor, isDestroyed }: BytemdEditorContext) {
+  return !!editor && !isDestroyed?.() && !editor.isReadOnly()
+}
+
+export function prepareEdit(context: BytemdEditorContext) {
+  if (!canEdit(context)) return false
+  const input = editorInputs.get(context.editor)
+  return !input || (input.prepareAction() && canEdit(context))
+}
+
+function captureSession(context: BytemdEditorContext, kind: 'image' | 'text') {
+  const { editor } = context
+  const session = fileSessions.get(editor) ?? { uploader: Symbol() }
+  fileSessions.set(editor, session)
+  const { uploader } = session
+  const current = () =>
+    fileSessions.get(editor) === session &&
+    (kind === 'text' || session.uploader === uploader) &&
+    canEdit(context)
+
+  function commit(edit: () => void) {
+    if (!current()) return
+    const write = async () => {
+      while (current()) {
+        await flushFileProps(context)
+        if (!current()) return
+        const pending = editorInputs.get(editor)?.waitForInput()
+        if (!pending) return edit()
+        await pending
+      }
+    }
+    const task = session.lastWrite?.then(write, write) ?? write()
+    session.lastWrite = task
+    return task.finally(() => {
+      if (session.lastWrite === task) session.lastWrite = undefined
+    })
+  }
+  return { current, commit }
+}
+
+function readDroppedText(file: File) {
+  return new Promise<string | undefined>((resolve) => {
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      const text = reader.result
+      resolve(
+        typeof text === 'string' && !/[\x00-\x08\x0e-\x1f]{2}/.test(text)
+          ? text
+          : undefined,
+      )
+    }
+    reader.readAsText(file)
+  })
+}
+
+export async function handleFileDrop(
+  context: BytemdEditorContext,
+  event: DragEvent,
 ) {
-  if (!files.length || isDestroyed?.()) return
+  const files = event.dataTransfer?.files
+  if (!files?.length || event.defaultPrevented) return
+  event.preventDefault()
+  if (!canEdit(context)) return
+  const { editor } = context
+  const allowed = editor.getOption('allowDropFileTypes')
+  const accepted = Array.from(files).filter(
+    (file) => !allowed || allowed.includes(file.type),
+  )
+  if (!accepted.length) return
+  const { current, commit } = captureSession(context, 'text')
+  const position = editor.coordsChar(
+    { left: event.clientX, top: event.clientY },
+    'window',
+  )
+  const contents = await Promise.all(
+    accepted.map((file) => readDroppedText(file).catch(() => undefined)),
+  )
+  return commit(() => {
+    const separator = editor.getDoc().lineSeparator()
+    const inserted = contents
+      .filter((content): content is string => content !== undefined)
+      .map((content) => content.replace(/\r\n?|\n/g, () => separator))
+      .join(separator)
+    if (!inserted) return
+    editor.operation(() => {
+      const offset = editor.indexFromPos(position)
+      const generation = editor.changeGeneration()
+      editor.replaceRange(inserted, position, position, 'paste')
+      if (editor.changeGeneration() === generation || !current()) return
+      const from = editor.posFromIndex(offset)
+      const to = editor.posFromIndex(offset + inserted.length)
+      if (editor.getRange(from, to) === inserted) editor.setSelection(from, to)
+    })
+  })
+}
+
+export async function handleImageUpload(
+  context: BytemdEditorContext,
+  uploadImages: NonNullable<EditorProps['uploadImages']>,
+  input?: File[],
+) {
+  if (!canEdit(context)) return
+  const { editor, appendBlock, codemirror } = context
+  const { current, commit } = captureSession(context, 'image')
+  let files: File[]
   let imgs: Awaited<ReturnType<typeof uploadImages>>
   try {
+    files =
+      input ??
+      Array.from(
+        (await selectFiles({ accept: 'image/*', multiple: true })) ?? [],
+      )
+    if (!input) await flushFileProps(context)
+    if (!files.length || !current()) return
     imgs = await uploadImages(files)
   } catch (error) {
-    if (!isDestroyed?.()) console.error(error)
+    await flushFileProps(context)
+    if (current()) console.error(error)
     return
   }
-  if (isDestroyed?.() || !imgs?.length) return
+  if (!imgs?.length || !current()) return
   const escapeText = (text: string) =>
     text
-      .replace(/\r?\n/g, ' ')
+      .replace(/\r\n?|\n/g, ' ')
       .replace(/&/g, '&amp;')
       .replace(/[\\[\]"*_`<>!]/g, '\\$&')
   // Angle destinations preserve balanced/unbalanced parentheses; encode characters
   // that would terminate the destination or turn it into multiple lines.
   const escapeUrl = (url: string) =>
     url.replace(/[<>\\\s]/g, (char) => encodeURIComponent(char))
-  const pos = appendBlock(
-    imgs
-      .map(({ url, alt, title }, i) => {
-        alt = alt ?? files[i]?.name ?? ''
-        return `![${escapeText(alt)}](<${escapeUrl(url)}>${
-          title ? ` "${escapeText(title)}"` : ''
-        })`
-      })
-      .join('\n\n'),
-  )
-  editor.setSelection(pos, codemirror.Pos(pos.line + imgs.length * 2 - 2))
-  editor.focus()
+  const block = imgs
+    .map(({ url, alt, title }, index) => {
+      alt = alt ?? files[index]?.name ?? ''
+      return `![${escapeText(alt)}](<${escapeUrl(url)}>${
+        title ? ` "${escapeText(title)}"` : ''
+      })`
+    })
+    .join('\n\n')
+  return commit(() => {
+    const generation = editor.changeGeneration()
+    const pos = appendBlock(block)
+    if (!current() || editor.changeGeneration() === generation) return
+    const end = codemirror.Pos(pos.line + imgs.length * 2 - 2)
+    if (editor.getRange(pos, end, '\n') !== block) return
+    editor.setSelection(pos, end)
+    if (current()) editor.focus()
+  })
+}
+
+function insertLink(prefix: '[' | '![') {
+  return ({ editor, wrapText }: BytemdEditorContext) => {
+    wrapText(prefix, '](url)', 'url')
+    editor.focus()
+  }
 }
 
 /**
@@ -432,15 +703,7 @@ export function getBuiltinActions(
       handler: {
         type: 'action',
         shortcut: getShortcutWithPrefix('K'),
-        click({ editor, wrapText, codemirror }) {
-          wrapText('[', '](url)')
-          const cursor = editor.getCursor()
-          editor.setSelection(
-            codemirror.Pos(cursor.line, cursor.ch + 2),
-            codemirror.Pos(cursor.line, cursor.ch + 5),
-          )
-          editor.focus()
-        },
+        click: insertLink('['),
       },
     },
     {
@@ -448,34 +711,13 @@ export function getBuiltinActions(
       group: 'inline',
       icon: icons.Pic,
       cheatsheet: `![${locale.imageAlt}](url "${locale.imageTitle}")`,
-      handler: uploadImages
-        ? {
-            type: 'action',
-            shortcut: getShortcutWithPrefix('I', true),
-            async click(ctx) {
-              const fileList = await selectFiles({
-                accept: 'image/*',
-                multiple: true,
-              })
-
-              if (fileList?.length) {
-                await handleImageUpload(ctx, uploadImages, Array.from(fileList))
-              }
-            },
-          }
-        : {
-            type: 'action',
-            shortcut: getShortcutWithPrefix('I', true),
-            click({ editor, wrapText, codemirror }) {
-              wrapText('![', '](url)')
-              const cursor = editor.getCursor()
-              editor.setSelection(
-                codemirror.Pos(cursor.line, cursor.ch + 2),
-                codemirror.Pos(cursor.line, cursor.ch + 5),
-              )
-              editor.focus()
-            },
-          },
+      handler: {
+        type: 'action',
+        shortcut: getShortcutWithPrefix('I', true),
+        click: uploadImages
+          ? (context) => handleImageUpload(context, uploadImages)
+          : insertLink('!['),
+      },
     },
     {
       title: locale.code,

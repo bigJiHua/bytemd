@@ -14,8 +14,8 @@
 
 ```sh
 pnpm build          # 完整构建（clean + build.mjs + tsc --build）
-pnpm test           # Vitest 核心回归（当前 27 文件 239 用例；一次运行用 pnpm run test --run）
-pnpm run test:scripts  # Node 脚本测试（当前 46 用例，自动发现全部测试文件）
+pnpm test           # Vitest 核心回归（当前 28 文件 311 用例；一次运行用 pnpm run test --run）
+pnpm run test:scripts  # Node 脚本测试（当前 50 用例，自动发现全部测试文件）
 pnpm run test:scripts:coverage # 四个关键脚本的覆盖率门槛，CI 执行此命令
 pnpm run test:packages # 构建后实际 tarball 消费、Svelte 类型/生产构建与纯入口/SSR
 pnpm run test:playground # 已构建包后，独立 Chrome 实测开发 + 生产 playground

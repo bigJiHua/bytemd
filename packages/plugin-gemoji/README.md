@@ -1,25 +1,31 @@
-# @bytemd/plugin-gemoji
+# @jihua/bytemd-plugin-gemoji
 
-[![npm](https://img.shields.io/npm/v/@bytemd/plugin-gemoji.svg)](https://npm.im/@bytemd/plugin-gemoji)
+[![npm latest](https://img.shields.io/npm/v/@jihua/bytemd-plugin-gemoji/latest.svg?label=latest)](https://npm.im/@jihua/bytemd-plugin-gemoji)
 
 ByteMD plugin to support Gemoji shortcodes
 
+<!-- bytemd:usage:start -->
+
 ## Usage
 
-```js
-import gemoji from '@bytemd/plugin-gemoji'
-import { Editor } from 'bytemd'
-
-new Editor({
-  target: document.body,
-  props: {
-    plugins: [
-      gemoji(),
-      // ... other plugins
-    ],
-  },
-})
+```sh
+npm install @jihua/bytemd@1 @jihua/bytemd-plugin-gemoji@1
 ```
+
+```js
+import { Editor } from '@jihua/bytemd'
+import gemoji from '@jihua/bytemd-plugin-gemoji'
+import '@jihua/bytemd/dist/index.css'
+
+const editor = new Editor({
+  target: document.body,
+  props: { value: '', plugins: [gemoji()] },
+})
+
+editor.$on('change', (event) => editor.$set({ value: event.detail.value }))
+```
+
+<!-- bytemd:usage:end -->
 
 ## License
 

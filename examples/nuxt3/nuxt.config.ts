@@ -1,6 +1,6 @@
-import { defineNuxtConfig } from 'nuxt'
+import { defineNuxtConfig } from 'nuxt/config'
 
-// https://v3.nuxtjs.org/api/configuration/nuxt.config
+// https://nuxt.com/docs/3.x/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  css: ['bytemd/dist/index.css'],
+  css: ['@jihua/bytemd/dist/index.css'],
 })

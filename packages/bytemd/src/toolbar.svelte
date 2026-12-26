@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canEdit, prepareEdit } from './editor'
   import { icons } from './icons'
   import ToolbarActions from './toolbar-actions.svelte'
   import type { BytemdEditorContext, BytemdAction, BytemdLocale } from './types'
@@ -110,36 +111,30 @@
   const tippyClassRight = 'bytemd-tippy-right'
   const tippyPathKey = 'bytemd-tippy-path'
 
-  function getPayloadFromElement(e: Element) {
+  function getPayloadFromElement(e: Element, activate = false) {
     const paths = e
       .getAttribute(tippyPathKey)
       ?.split('-')
       ?.map((x) => parseInt(x, 10))
     if (!paths) return
-    // if (!paths) {
-    //   return {
-    //     paths: [],
-    //     item: {
-    //       title: 'test',
-    //       handler: actions,
-    //     },
-    //   };
-    // }
-
-    let item: BytemdAction = {
-      title: '',
-      handler: {
-        type: 'dropdown',
-        actions: e.classList.contains(tippyClassRight) ? rightActions : actions,
-      },
+    const right = e.classList.contains(tippyClassRight)
+    let item: BytemdAction = (right ? rightActions : actions)[paths[0]]
+    if (!item) return
+    const edits = !right || item.position === 'right'
+    if (edits && !canEdit(context)) return
+    for (const index of paths.slice(1)) {
+      if (item.handler?.type !== 'dropdown') return
+      item = item.handler.actions[index]
+      if (!item) return
     }
-    paths?.forEach((index) => {
-      if (item.handler?.type === 'dropdown') {
-        item = item.handler.actions[index]
-      }
-    })
-
-    return { paths, item: item }
+    if (
+      activate &&
+      edits &&
+      item.handler?.type === 'action' &&
+      !prepareEdit(context)
+    )
+      return
+    return { paths, item }
   }
 
   let delegateInstance: DelegateInstance
@@ -239,18 +234,19 @@
                   const { mouseenter, mouseleave } = actionHandler
                   if (mouseenter) {
                     el.addEventListener('mouseenter', () => {
-                      mouseenter(context)
+                      if (canEdit(context)) mouseenter(context)
                     })
                   }
                   if (mouseleave) {
                     el.addEventListener('mouseleave', () => {
-                      mouseleave(context)
+                      if (canEdit(context)) mouseleave(context)
                     })
                   }
                 }
 
                 el.addEventListener('click', (event) => {
-                  const itemHandler = getPayloadFromElement(el)?.item?.handler
+                  const itemHandler = getPayloadFromElement(el, true)?.item
+                    ?.handler
                   if (itemHandler?.type !== 'action') return
                   event.stopPropagation()
                   itemHandler.click(context)
@@ -260,7 +256,8 @@
                 el.addEventListener('keydown', (event) => {
                   const e = event as KeyboardEvent
                   if (!['Enter', 'Space'].includes(e.code)) return
-                  const itemHandler = getPayloadFromElement(el)?.item?.handler
+                  const itemHandler = getPayloadFromElement(el, true)?.item
+                    ?.handler
                   if (itemHandler?.type !== 'action') return
                   e.preventDefault()
                   e.stopPropagation()
@@ -286,7 +283,7 @@
   function handleClick(e: MouseEvent | KeyboardEvent) {
     const target = (e.target as Element).closest(`[${tippyPathKey}]`)
     if (!target) return
-    const handler = getPayloadFromElement(target)?.item?.handler
+    const handler = getPayloadFromElement(target, true)?.item?.handler
     // Dropdown triggers belong to tippy. Rebuilding the delegate here would
     // close the menu that a tap just opened.
     if (handler?.type !== 'action') return
@@ -299,7 +296,7 @@
     if (!['Enter', 'Space'].includes(e.code)) return
     const target = (e.target as Element).closest(`[${tippyPathKey}]`)
     if (!target) return
-    const handler = getPayloadFromElement(target)?.item?.handler
+    const handler = getPayloadFromElement(target, true)?.item?.handler
     if (handler?.type === 'dropdown') {
       // These triggers are divs: no native click is synthesized for
       // Enter/Space, so toggle the tippy instance directly.

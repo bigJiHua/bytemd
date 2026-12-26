@@ -8,17 +8,17 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@bytemd/plugin-gfm": "latest",
-    "@bytemd/vue-next": "latest",
-    "bytemd": "latest",
+    "@jihua/bytemd": "^1.22.4",
+    "@jihua/bytemd-plugin-gfm": "^1.22.0",
+    "@jihua/bytemd-vue-next": "^1.22.5",
     "vue": "^3.2.31"
   },
   "devDependencies": {
-    "@types/node": "^16.11.25",
-    "@vitejs/plugin-vue": "^2.2.2",
-    "@vue/tsconfig": "^0.1.3",
-    "typescript": "~4.5.5",
-    "vite": "^2.8.4",
-    "vue-tsc": "^0.31.4"
+    "@types/node": "^22.0.0",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue/tsconfig": "^0.7.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.21",
+    "vue-tsc": "^3.0.0"
   }
 }

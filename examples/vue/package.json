@@ -7,9 +7,9 @@
     "serve": "vue-cli-service serve"
   },
   "dependencies": {
-    "@bytemd/plugin-gfm": "latest",
-    "@bytemd/vue": "latest",
-    "bytemd": "latest",
+    "@jihua/bytemd": "^1.22.4",
+    "@jihua/bytemd-plugin-gfm": "^1.22.0",
+    "@jihua/bytemd-vue": "^1.22.5",
     "vue": "^2.6.14"
   },
   "devDependencies": {

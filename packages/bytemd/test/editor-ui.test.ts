@@ -28,7 +28,7 @@ test('Tool actions and presets do not submit their host form', async () => {
         locale: en,
         visible: true,
         context: {
-          editor: { focus: vi.fn() },
+          editor: { focus: vi.fn(), isReadOnly: () => false },
         } as unknown as BytemdEditorContext,
       },
     },

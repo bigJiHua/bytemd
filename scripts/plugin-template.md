@@ -1,6 +1,6 @@
 # {{{packageName}}}
 
-[![npm](https://img.shields.io/npm/v/{{{packageName}}}.svg)](https://npm.im/{{{packageName}}})
+[![npm latest](https://img.shields.io/npm/v/{{{packageName}}}/latest.svg?label=latest)](https://npm.im/{{{packageName}}})
 
 {{{desc}}}
 
@@ -8,20 +8,24 @@
 
 ## Usage
 
-```js
-{{{header}}}
-import { Editor } from 'bytemd'
-import {{importedName}} from '{{{packageName}}}'
+```sh
+npm install {{{coreName}}}@1 {{{packageName}}}@1{{#style}} {{{dependency}}}{{/style}}
+```
 
-new Editor({
+```js
+import { Editor } from '{{{coreName}}}'
+import {{importedName}} from '{{{packageName}}}'
+import '{{{coreName}}}/dist/index.css'
+{{#style}}
+import '{{{path}}}'
+{{/style}}
+
+const editor = new Editor({
   target: document.body,
-  props: {
-    plugins: [
-      {{importedName}}(),
-      // ... other plugins
-    ],
-  },
+  props: { value: '', plugins: [{{importedName}}()] },
 })
+
+editor.$on('change', (event) => editor.$set({ value: event.detail.value }))
 ```
 
 <!-- bytemd:usage:end -->

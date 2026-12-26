@@ -16,6 +16,7 @@ import { Editor } from 'bytemd'
 export default defineComponent({
   props: {
     value: { type: String, default: '' },
+    documentId: [String, Number],
     plugins: { type: Array, default: () => [] },
     sanitize: Function,
     remarkRehype: Object,

@@ -8,6 +8,7 @@ import * as bytemd from 'bytemd'
 export default {
   props: {
     value: { type: String, default: '' },
+    documentId: [String, Number],
     plugins: { type: Array, default: () => [] },
     sanitize: Function,
     remarkRehype: Object,

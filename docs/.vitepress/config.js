@@ -8,11 +8,11 @@ export default defineConfig({
     nav: [
       {
         text: 'Playground',
-        link: 'https://bytemd.js.org/playground/',
+        link: '/playground/',
       },
       {
         text: 'GitHub',
-        link: 'https://github.com/bytedance/bytemd',
+        link: 'https://github.com/bigJiHua/bytemd',
       },
     ],
   },

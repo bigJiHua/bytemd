@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prepareEdit } from './editor'
   import { icons } from './icons'
   import type { BytemdAction, BytemdEditorContext, BytemdLocale } from './types'
   import { createEventDispatcher } from 'svelte'
@@ -10,6 +11,7 @@
   export let visible: boolean
   // 编辑器上下文：提供后每个可执行条目出现【使用】按钮
   export let context: BytemdEditorContext | undefined = undefined
+  export let readOnly = false
   // 窄屏（移动端）：隐藏快捷键区（触屏无键盘），工具列表保持
   export let narrow = false
 
@@ -69,7 +71,7 @@
   }
 
   const run = (action: BytemdAction): void => {
-    if (!context) return
+    if (!context || readOnly || !prepareEdit(context)) return
     const { handler } = action
     if (handler?.type === 'action') {
       handler.click(context)
@@ -103,6 +105,7 @@
                 <button
                   type="button"
                   class="bytemd-tool-use"
+                  disabled={readOnly}
                   on:click={() => run(entry.representative ?? entry.action)}
                 >
                   {locale.use}
@@ -143,6 +146,7 @@
                         <button
                           type="button"
                           class="bytemd-tool-use"
+                          disabled={readOnly}
                           on:click={() => run(child)}
                         >
                           {locale.use}

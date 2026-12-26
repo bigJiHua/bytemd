@@ -5,6 +5,7 @@
 | 命令 | 用途 |
 | --- | --- |
 | `pnpm generate` / `pnpm generate:check` | 生成三份文档与包元数据 / 检查漂移 |
+| `node audit/compare-npm-bundles.mjs` | 从 npm 独立安装原版与 fork 的固定版本，用相同的 Vite 编辑器入口对比 JS、CSS 和 gzip 字节数，锁文件与结果保存在 `audit/prod-perf-npm-bundles-*/` |
 | `pnpm build` | 清理包构建目录，生成 ESM/CJS、Svelte 源入口、类型和主题 |
 | `pnpm run test --run` | 核心与框架回归，一次运行后退出 |
 | `pnpm run test:scripts` | 自动发现 `scripts/test/*.test.mjs` 全部 Node 测试 |

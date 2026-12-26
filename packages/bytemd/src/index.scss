@@ -452,8 +452,11 @@ $max-width: 800px;
   }
 
   &-sidebar {
-    display: flex;
+    // Inline-level: shares the row with the inline-block editor/preview
+    // columns. A block-level box drops below them.
+    display: inline-flex;
     flex-direction: column;
+    vertical-align: top; // Safari
     height: 100%;
     overflow: hidden;
     font-size: 16px;
@@ -602,7 +605,11 @@ $max-width: 800px;
     color: var(--bytemd-primary);
     cursor: pointer;
 
-    &:hover {
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    &:not(:disabled):hover {
       background: var(--bytemd-primary-bg-hover);
     }
     &:focus-visible {

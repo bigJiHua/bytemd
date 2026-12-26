@@ -1,12 +1,13 @@
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ByteMD example</title>
-    <link rel="stylesheet" href="https://unpkg.com/bytemd/dist/index.css" />
-    <link rel="stylesheet" href="https://unpkg.com/github-markdown-css" />
-    <script src="https://unpkg.com/bytemd"></script>
-    <script src="https://unpkg.com/@bytemd/plugin-gfm"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@jihua/bytemd@1.22.4/dist/index.bundle.min.css"
+    />
     <style>
       #root {
         max-width: 1200px;
@@ -16,19 +17,19 @@
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      const plugins = [bytemdPluginGfm()]
+    <script type="module">
+      import { Editor } from 'https://cdn.jsdelivr.net/npm/@jihua/bytemd@1.22.4/+esm'
+      import gfm from 'https://cdn.jsdelivr.net/npm/@jihua/bytemd-plugin-gfm@1.22.0/+esm'
 
-      const editor = new bytemd.Editor({
+      const editor = new Editor({
         target: document.getElementById('root'),
         props: {
           value: '# heading\n\nparagraph\n\n> blockquote',
-          plugins,
+          plugins: [gfm()],
         },
       })
-
-      editor.$on('change', (e) => {
-        editor.$set({ value: e.detail.value })
+      editor.$on('change', (event) => {
+        editor.$set({ value: event.detail.value })
       })
     </script>
   </body>

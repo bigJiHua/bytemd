@@ -4,8 +4,8 @@
 
 <script lang="ts">
 import Vue from 'vue'
-import { Editor } from '@bytemd/vue'
-import 'bytemd/dist/index.css'
+import { Editor } from '@jihua/bytemd-vue'
+import '@jihua/bytemd/dist/index.css'
 
 export default Vue.extend({
   name: 'IndexPage',

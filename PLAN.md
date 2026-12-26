@@ -272,6 +272,41 @@ Worker 核心、显式安装生成、桌面生产验证、可选尺寸隔离和�
 
 ## 进度日志
 
+- 2026-12-26 CM5 最终验收与 `1.22.6` 发包准备（独立复核下一条的修复；仍在 `main` 工作区，未提交、未发布）。
+
+  - 独立重跑，不沿用对方证据：`pnpm build`、`pnpm test`（28 文件 311/311）、`pnpm run test:scripts:coverage`（50/50；语句/行 86.68%、分支 86.69%、函数 81.08%）、`pnpm generate:check`、`pnpm style`、`git diff --check` 均通过；`test:packages` 28 项检查、14 个 tarball 通过（`audit/prod-perf-packages-bWUCvS/`），`test:playground` 开发与生产各 18/18（`audit/prod-perf-playground-c2by81/`）。浏览器专项按对方记录的命令在 Chrome 159、Edge 154 重跑 288 + 62 = 350/350 通过；该跑测脚本只在本地忽略目录，未入库。
+  - 差分验证：把新增的 `editor-integrity.test.ts` 原样放到已发布的 1.22.4 核心源码（`dfade22`）上运行，61 项中 57 项失败、4 项通过，失败全部是行为断言而非脚手架错误；同一文件在新代码上 61/61。通过的 4 项是对照组或原有正确行为。反选后插入链接/图片的旧缺陷已复现：1.22.4 下 Ctrl+K / Ctrl+I 选中的是标签内的文字（如 `cde`），继续输入得到 `[abDESTfg](url)`；正选与未选中时新旧版本都选中 `url`，没有行为变化。临时目录已删除。
+  - 独立审查（只读代码审查 + 新旧源码对照探针）确认三项相对 1.22.4 的行为变化，均已写入 README：① `uploadImages` 的函数身份一变就丢弃进行中的上传。React 和 Vue 模板里的内联箭头函数每次渲染都会重建，Svelte 模板不会；主站/Admin 未传 `uploadImages`，不受影响。② 宿主回传与编辑器文本不同的 `value` 时清空撤销并丢弃未完成输入；回显滞后的宿主无法再靠撤销找回，主站/Admin 都是即时回显，不受影响。③ 内置文本文件拖放先于插件执行，自定义插件不能再靠 `preventDefault` 取消，需用 `editorConfig.allowDropFileTypes` 排除类型后接管（已实测）。其余：只读用例对未渲染按钮的点击是空操作，已改为显式断言按钮不存在；`documentId` 在数字与字符串之间变化会被当成切换文档；React 过渡更新晚于文件结果提交的情形未复现；Vue 包装的上传竞态没有专门用例。
+  - 审查后只改了文档和测试，未动运行时源码。最后一轮回归：`pnpm test` 311/311、`test:scripts` 50/50、`pnpm build`、`generate:check`、`style`、`git diff --check`、`test:packages`（`audit/prod-perf-packages-fc3WdF/`）与定向 dry-run 均通过；浏览器专项和 playground 没有重跑。
+  - 发包准备：核心 `1.22.4`→`1.22.6`，react / vue / vue-next `1.22.5`→`1.22.6`；`scripts/readme-template.md` 与 `packages/vue-next/README.md` 的版本说明改为 `1.22.6`（合并重复的 `documentId` 选项行，补充 `waitForFileCommit` 说明），`pnpm generate` 重新生成三份文档。核心与三个包装包的定向 `--dry-run` 退出码 0，前后 manifests 字节一致；打包名 `@jihua/bytemd@1.22.6`，包装包依赖 `npm:@jihua/bytemd@1.22.6`，无 `workspace:` 泄漏；82 个 dist 文件与构建逐字节一致。gzip：`index.mjs` 70,559 字节（上限 210 kB）、`index.css` 7,289（30 kB）、`markdown.css` 3,913（25 kB）。全量 dry-run 因 10 个插件仍是已发布的 1.22.0 而退出 1，属预期。
+  - 宿主影响：主站/Admin 换文章走 Nuxt 路由重挂载（页面 key 含动态参数）或 `:key`，两站均未传 `documentId`，升级后行为不变；需要文档隔离时由宿主配合传入。两站 `fix-bytemd-block.mjs` 只修补 1.22.4，它修的文末插块已并入 1.22.6 源码，升级后该脚本可删除。
+  - 未闭环：npm 未登录，未发布；人工系统输入法、真实移动设备、原生文件选择器/剪贴板未验证；浏览器专项跑测脚本未入库；README 体积表仍是 1.22.4 的实测数据（对比脚本只能测已发布版本，发布后补 1.22.6 一行）；`docs/index.md` 由符号链接改为普通文件后的 Linux 检出未验证。
+
+- 2026-12-26 CM5 正文数据完整性（`main` 工作区，基于 `dfade22`；未修改 CM6，未发布）。
+
+  - 修复复用 Editor 时迟到的图片上传和拖入文件写入另一篇、撤销回到上一文档的问题。切换时一起更新 `documentId`（可选字符串或数字）和 `value`，包括内容相同的两篇文章。文档键变化或宿主替换正文会清除撤销/重做历史并丢弃旧任务；同篇即时原样回传 `change` 不清历史。React、Vue 2、Vue 3 和 Svelte 均支持该键；React 同批状态更新先提交再接收文件结果。
+  - 选择文件、上传、读取文本在切换、进入只读或销毁后不再写回；更换/移除 `uploadImages` 也丢弃旧图片结果，宿主应保持回调稳定。请求可并发，同一文档按完成顺序插入，每次结果单独撤销。保护组字、contenteditable 延迟输入和行尾，防止待写文件截断输入。只读时拦截编辑按钮、Tool、快捷键及文件写入，保留预览导航与宿主更新；反选链接/图片后仅选中 `url`，不会覆盖正文。
+  - `pnpm run test --run` 28 文件 311/311（其中 `editor-integrity.test.ts` 61 项），`pnpm run test:scripts` 50/50；四脚本覆盖率门槛通过（语句/行 86.68%、分支 86.69%、函数 81.08%）。`pnpm build`、`pnpm generate:check`、`pnpm run test:packages` 通过：14 个本地 tarball，核心和三个包装包的 82 个 dist 文件与构建逐字节一致，覆盖类型、纯入口、SSR 及 Svelte 生产构建。`pnpm run test:playground` 开发/生产各 18/18。证据：`audit/prod-perf-packages-Oi6d6H/`、`audit/prod-perf-playground-yO0cpz/`、`audit/prod-perf-cm5-script-coverage-1798284320531/`。
+  - Chrome 159、Edge 154：原生 ESM/CJS、contenteditable、Svelte、React 普通批处理与同步提交、Vue 2、Vue 3 同步/异步共 9 种配置，每种每浏览器 16/16，合计 288 次场景执行、162 次本机 HTTP 上传；另有两种输入模式的组字、延迟读和文件交错专项共 62 次。记录与复现命令在 `audit/prod-perf-cm5-integrity-20261226/`（本地忽略目录）。CDP 组字与合成粘贴/拖放不替代系统输入法、原生文件选择器/剪贴板、真机及生产网络验证；宿主异步加载/保存仍须校验文档键和版本，旧请求不会被强制取消。
+
+- 2026-12-26 修复目录/Tool 侧栏掉到编辑器底部，以及主站 Markdown 渲染视图的表格全屏按钮。
+
+  - 侧栏回归来自 `1bfbc5a`（2026-11-03 Tool 面板改版）：`.bytemd-sidebar` 从行内级 `inline-block` 改成块级 `flex`，无法与行内级的编辑/预览列同行，只能排到下一行；正文区 `overflow:auto`，要把正文区滚到底才看得到。已发布的 1.22.4 `dist/index.css` 与修复前构建逐字节相同，同样受影响。修复为 `display:inline-flex` + `vertical-align:top`，保留纵向 flex。
+  - Chrome/CDP 实测：修复前 1280/1000 宽度与 tab 模式下侧栏 top=874（编辑区 top=199），正文区 scrollHeight 1350。修复后开发与生产 preview 各 404 个宽度/缩放组合（800–1300 步进 5 × DPR 1/1.25/1.5/2）侧栏均与编辑区同行、贴右缘，正文区无溢出；全屏与 tab 模式正常。窄屏（<800）浮层未改动：仍是 `position:absolute`，且因没有定位祖先而相对视口定位，会盖住编辑器工具栏及其上方区域；是否改为锚定编辑器待定。
+  - `audit/prod-perf-playground-smoke.mjs` 的目录和 Tool 两项检查补充几何断言。此前只断言面板 class，未覆盖该回归。
+  - 主站（独立仓库，不在本仓库内）：`useTableFullscreen` 在 `onMounted` 先包一层，`Views/md.vue` 的 `wrapTables` 随后把 `.table-scroll` 插进包裹内，文章页 watcher 再次调用 `setup` 时只看直接父元素，于是每张表两层 `.tbl-wrap`、两个按钮；`.tbl-*` 样式又只写在 `.html-content` 下，Markdown 视图里按钮无样式常显、全屏态不生效。改为按任意层级识别已有包裹、连同 `.table-scroll` 一起包、溢出判断同时量表格与外层滚动容器，选择器改为 `:is(.html-content, .markdown-body)`。主站 Nuxt dev + 临时页用 Chrome 实测默认 juejin 主题 1280/390、无主题 1280/390、github 1280，富文本路径对照不变。新增 `tests/unit/tableFullscreen.test.mjs`，主站 `node --test tests/unit` 16/16、文章摘要回归 28 项通过；临时页已删除，改动未提交 Git。
+  - 本仓库回归：核心 27 文件 239/239、脚本 50/50、完整构建、`generate:check`、`style`、Git 空白检查、14 包 tarball/README/类型/Svelte 宿主/纯入口/SSR、playground 开发与生产各 18/18 通过。`test:packages` 在 Git Bash 下会失败：GNU tar 把 `D:\` 当成远程主机（`scripts/check-package-consumers.mjs:61`，非本次改动），把 System32 的 bsdtar 放到 PATH 首位后通过。证据在 `audit/prod-perf-playground-JqDocH/`、`audit/prod-perf-packages-7K9E5Z/results.json`。未发布 npm；人工 OS IME、真实移动设备仍为 incomplete，完整性能/堆快照矩阵未重测。
+
+- 2026-12-24 完成 fork 安装说明、npm 版本和体积复核。
+
+  - 安装表、框架和插件文档、独立示例与 CDN 页面均使用 `@jihua/*`。`scripts/readme-template.md` 与发布脚本共用包名映射，生成根 README、核心 README 和 `docs/index.md`。Git 索引中 `docs/index.md` 已从 `120000` 改为 `100644`。Windows 开启 `core.symlinks=true` 并关闭换行转换后，440 个索引条目全部检出，符号链接为 0，三份文档内容一致。Linux 实机检出待验证。
+  - 官方 npm 复核确认核心仓库版本和 `@jihua/bytemd@latest` 均为 `1.22.4`，`beta` 指向 `2.1.0`。React、Vue 2、Vue 3 包装包的 `1.22.5` 依赖核心 `1.22.4`。`@jihua/bytemd-plugin-highlight-ssr@latest` 指向 `2.1.0-beta.0`，v1 示例显式选 `@1`。修复 Vue 3 组件值和 props 声明、Svelte 声明中 Editor 同名冲突。已发布版本的示例用编译版 ESM 兼容 Svelte 5，用 `AsyncEditor` 兼容 Vue 3 的 `verbatimModuleSyntax`。
+  - [体积复现脚本](./audit/compare-npm-bundles.mjs) 分别安装 `bytemd@1.22.0` 和 `@jihua/bytemd@1.22.4`。npm 解包为 3,176,737 字节 / 49 文件与 4,503,853 字节 / 115 文件。Vite 5.4.21 以相同的原生 JS Editor、change 回写和 `dist/index.css` 构建，排除插件与可选主题，逐文件 gzip 9 后合计 191,452 与 223,559 字节，fork 增加 32,107 字节（16.8%）。默认预览仍同步解析全文，Worker 可转移解析，大 DOM 更新、布局及 CodeMirror 5 编辑仍可能阻塞输入。
+  - 核心 27 文件 239/239、脚本 50/50、四模块聚合覆盖率门槛（行/语句 86.68%、分支 86.69%、函数 81.08%）、完整构建、`generate:check`、VitePress、14 包 tarball 与 README、类型、Svelte 宿主构建、纯入口和 SSR 检查均通过。Chrome 实测 5 个框架与 10 个插件用法、7 个独立工程、2 个 CDN 页面，playground 开发与生产各 18/18。离线发布演练后 14/14 份清单逐字节还原，未发布 npm。完整长文档性能与堆快照矩阵未重测，人工 OS IME 和真实移动设备仍为 incomplete。
+  - 本地证据保存在 `audit/prod-perf-npm-20261223-u6uAMP/`、`audit/prod-perf-npm-bundles-ygZWz8/sizes.json`、`audit/prod-perf-packages-3DTyJN/results.json`、`audit/prod-perf-playground-SSRHMe/results.json`。
+
+- 2026-12-16（文末插入代码块）：修复已有正文末尾插入代码块时选区偏一行、撤销留下空行的问题。改为在末行末尾一次性写入分隔换行与代码块，使插入成为单个撤销步骤。主站和 Admin 的 postinstall 对锁定的 @jihua/bytemd 1.22.4 ESM/CJS 文件执行精确版本与代码片段匹配的后处理。验收：ByteMD 核心 27 文件 239/239、Node 脚本 46/46、完整构建、generate:check、插入/撤销/已有空行边界专项 40/40 通过。当前宿主仍通过 postinstall 为 1.22.4 修补，未发布 npm 包。
+
 - 2026-11-04（playground）：第十二批完成。真实 Chrome/CDP 实测开发和生产 playground 各 18 项，全部通过，包含八种插件启停、系统剪贴板读回、灯箱翻页/关闭、中文 locale/暗色、编辑/撤销、Tool、长度提示、全屏/tab 键盘与 390px 窄屏。修复五项实测问题：灯箱打开动画期间关闭失效、Tool 字号误用 12px、窄屏 Tool 使用后不返回编辑、清空最大长度后限制未解除、徽章遮挡控件。统一 `test:playground` 入口，合并 CDP 求值/等待并保留兼容转导出，去除旧 Vitest 参数和临时 debug 脚本，补脚本指南。核心 27 文件 239/239、Node 46/46、覆盖率 lines/statements 86.17% / branches 86.03% / functions 81.08%、完整构建、实际 tarball/类型/SSR、升级复验、generate:check、style、Git 空白检查通过。证据：`audit/prod-perf-playground-20261104/`、`audit/prod-perf-playground-63KjRg/`、`audit/prod-perf-packages-J25I3D/`、`audit/prod-perf-playground-upgrade-final-20261104/`；详见 [audit/PLAYGROUND_20261104.md](./audit/PLAYGROUND_20261104.md)。人工 OS IME/真实移动设备 incomplete，完整性能/堆快照矩阵未重测；未提交或发布。
 
 - 2026-11-04：第十一批升级复核修复完成。修复发布依赖导入名、Svelte 条件声明/props 类型、Tool 表单提交与键盘重复触发、resize 监听残留、窄屏 tab、主题暗色回退和 CI 漏跑脚本测试共 8 项问题；追加修复打包 Svelte 模板的非空断言，更新 SSR 验收工具并收敛格式漂移。实测核心 27 文件 236/236、脚本 44/44（0 skipped）、四模块 c8 聚合门槛、完整构建、实际 tarball 消费/类型/Svelte 宿主生产构建、纯入口/SSR、Chrome 定向交互/主题/390px 窄屏、generate:check、style 与 Git 空白检查全部通过。14 包 dry-run 成功，14/14 manifests SHA-256 一致且备份已清理。tarball 消费使用本地 lockfile 依赖图，未做联网全新安装；人工 OS IME、真实移动设备继续 incomplete，完整性能/堆快照矩阵未重测。证据见 [audit/UPGRADE_FIX_20261104.md](./audit/UPGRADE_FIX_20261104.md)，本地日志在 `audit/prod-perf-review-20261104/`、`audit/prod-perf-packages-x5yLO5/`、`audit/prod-perf-fixes-20261104/`。未提交或发布。

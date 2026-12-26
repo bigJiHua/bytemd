@@ -223,6 +223,7 @@ export interface BytemdPlugin {
 }
 
 export interface EditorProps extends ViewerProps {
+  documentId?: string | number
   /**
    * Editor display mode
    *

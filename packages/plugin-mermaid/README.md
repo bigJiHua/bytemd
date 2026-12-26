@@ -1,25 +1,31 @@
-# @bytemd/plugin-mermaid
+# @jihua/bytemd-plugin-mermaid
 
-[![npm](https://img.shields.io/npm/v/@bytemd/plugin-mermaid.svg)](https://npm.im/@bytemd/plugin-mermaid)
+[![npm latest](https://img.shields.io/npm/v/@jihua/bytemd-plugin-mermaid/latest.svg?label=latest)](https://npm.im/@jihua/bytemd-plugin-mermaid)
 
 ByteMD plugin to support Mermaid diagram
 
+<!-- bytemd:usage:start -->
+
 ## Usage
 
-```js
-import mermaid from '@bytemd/plugin-mermaid'
-import { Editor } from 'bytemd'
-
-new Editor({
-  target: document.body,
-  props: {
-    plugins: [
-      mermaid(),
-      // ... other plugins
-    ],
-  },
-})
+```sh
+npm install @jihua/bytemd@1 @jihua/bytemd-plugin-mermaid@1
 ```
+
+```js
+import { Editor } from '@jihua/bytemd'
+import mermaid from '@jihua/bytemd-plugin-mermaid'
+import '@jihua/bytemd/dist/index.css'
+
+const editor = new Editor({
+  target: document.body,
+  props: { value: '', plugins: [mermaid()] },
+})
+
+editor.$on('change', (event) => editor.$set({ value: event.detail.value }))
+```
+
+<!-- bytemd:usage:end -->
 
 ## Rendering and failures
 

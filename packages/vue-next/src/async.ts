@@ -142,7 +142,7 @@ export function createAsyncEditor({
   })
 }
 
-/** Lazy-loaded Editor. Import from `@bytemd/vue-next/async` to keep it out
+/** Lazy-loaded Editor. Import from `@jihua/bytemd-vue-next/async` to keep it out
  * of the initial bundle; the placeholder reserves space during the request. */
 export const AsyncEditor = createAsyncEditor()
 

@@ -1,3 +1,4 @@
+import { fileHostKey, type FileHost } from './editor'
 import EditorComponent from './editor.svelte'
 import type { EditorProps, ViewerProps } from './types'
 import ViewerComponent from './viewer.svelte'
@@ -35,7 +36,15 @@ function mountLegacy<Props>(
 }
 
 export class Editor {
-  constructor(options: MountOptions<EditorProps>) {
+  constructor({
+    waitForFileCommit,
+    ...options
+  }: MountOptions<EditorProps> & FileHost) {
+    if (waitForFileCommit) {
+      options.context = new Map(options.context).set(fileHostKey, {
+        waitForFileCommit,
+      })
+    }
     return mountLegacy(EditorComponent, options) as unknown as Editor
   }
 }

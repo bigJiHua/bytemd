@@ -209,13 +209,9 @@ test('horizontal rule action appends ---', () => {
 })
 
 test('image action falls back to markdown without uploadImages', () => {
-  const { wrapText, selections } = click(en.image)
+  const { wrapText } = click(en.image)
 
-  expect(wrapText).toHaveBeenCalledWith('![', '](url)')
-  expect(selections[0]).toEqual([
-    { line: 0, ch: 2 },
-    { line: 0, ch: 5 },
-  ])
+  expect(wrapText).toHaveBeenCalledWith('![', '](url)', 'url')
 })
 
 test('accordion action inserts a template and selects the title', () => {

@@ -4,18 +4,18 @@
 
 ## 最小接入
 
-宿主创建独立 Worker 文件，由打包器处理其 URL。不要在 Worker 中导入 `bytemd` 的 UI 主入口。
+以下示例用于安装了 `@jihua/bytemd@1` 的宿主。宿主创建独立 Worker 文件，由打包器处理其 URL。线程中使用 `@jihua/bytemd/worker` 纯渲染入口。
 
 ```ts
 // markdown-worker.ts
-import { installWorkerRenderer } from 'bytemd/worker'
+import { installWorkerRenderer } from '@jihua/bytemd/worker'
 
 installWorkerRenderer(self)
 ```
 
 ```ts
 // host.ts — Vite 风格的模块 Worker
-import { createWorkerRenderer, Editor } from 'bytemd'
+import { createWorkerRenderer, Editor } from '@jihua/bytemd'
 
 const renderer = createWorkerRenderer(
   () =>
@@ -71,8 +71,8 @@ export default defineConfig({
 
 ```ts
 // markdown-worker.ts
-import gfm from '@bytemd/plugin-gfm'
-import { installWorkerRenderer } from 'bytemd/worker'
+import gfm from '@jihua/bytemd-plugin-gfm'
+import { installWorkerRenderer } from '@jihua/bytemd/worker'
 
 const registered = gfm()
 installWorkerRenderer(self, (config) => {
@@ -90,8 +90,8 @@ installWorkerRenderer(self, (config) => {
 
 ```ts
 // host.ts
-import gfm from '@bytemd/plugin-gfm'
-import { createWorkerRenderer } from 'bytemd'
+import { createWorkerRenderer } from '@jihua/bytemd'
+import gfm from '@jihua/bytemd-plugin-gfm'
 
 const registered = gfm()
 const plugins = [registered] // 可追加仅有 DOM effect 的插件

@@ -9,7 +9,76 @@ import Vue3Editor from '../../vue-next/src/editor.vue'
 import Vue2 from '../../vue/node_modules/vue/dist/vue.runtime.esm.js'
 import Vue2Editor from '../../vue/src/editor.vue'
 import { getProcessor } from '../src'
+import type { Editor as CodeMirrorEditor } from 'codemirror'
 import { tick } from 'svelte'
+
+function checkDocumentBoundary(element: Element) {
+  const wrapper = element.querySelector('.CodeMirror') as HTMLElement & {
+    CodeMirror: CodeMirrorEditor
+  }
+  const editor = wrapper.CodeMirror
+  editor.replaceRange('!', { line: 0, ch: 3 })
+  editor.undo()
+  expect(editor.historySize().redo).toBe(1)
+  return () => {
+    expect(element.querySelector('.CodeMirror')).toBe(wrapper)
+    expect(editor.isReadOnly()).toBe(true)
+    editor.redo()
+    expect(editor.getValue()).toBe('abc')
+  }
+}
+
+test('Vue 2 forwards same-text document switches and readOnly changes', async () => {
+  const element = document.body.appendChild(document.createElement('div'))
+  const app = new Vue2({
+    data: () => ({ documentId: 0 }),
+    render(create: any) {
+      return create(Vue2Editor, {
+        props: {
+          value: 'abc',
+          documentId: this.documentId,
+          editorConfig: { readOnly: this.documentId === 1 },
+        },
+      })
+    },
+  }).$mount(element)
+  try {
+    await tick()
+    const check = checkDocumentBoundary(app.$el)
+    app.documentId = 1
+    await Vue2.nextTick()
+    await tick()
+    check()
+  } finally {
+    app.$destroy()
+    app.$el.remove()
+  }
+})
+
+test('Vue 3 forwards same-text document switches and readOnly changes', async () => {
+  const documentId = ref('a')
+  const element = document.body.appendChild(document.createElement('div'))
+  const app = createApp({
+    render: () =>
+      h(Vue3Editor, {
+        value: 'abc',
+        documentId: documentId.value,
+        editorConfig: { readOnly: documentId.value === 'b' },
+      }),
+  })
+  app.mount(element)
+  try {
+    await tick()
+    const check = checkDocumentBoundary(element)
+    documentId.value = 'b'
+    await nextTick()
+    await tick()
+    check()
+  } finally {
+    app.unmount()
+    element.remove()
+  }
+})
 
 test('Vue 2 editor cleans up across 100 mount/unmount cycles', async () => {
   const off = vi.fn()

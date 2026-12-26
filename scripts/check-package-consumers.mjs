@@ -1,6 +1,7 @@
 import { rewriteManifest, rootDir } from './publish-jihua.mjs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { execa } from 'execa'
+import glob from 'fast-glob'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -26,7 +27,13 @@ async function link(source, destination) {
   await fs.symlink(await fs.realpath(source), destination, 'junction')
 }
 
-for (const name of ['bytemd', 'react', 'vue', 'vue-next']) {
+const pluginManifests = await glob('packages/plugin-*/package.json', {
+  cwd: rootDir,
+})
+const plugins = pluginManifests
+  .map((file) => path.basename(path.dirname(file)))
+  .sort()
+for (const name of ['bytemd', 'react', 'vue', 'vue-next', ...plugins]) {
   const source = path.join(rootDir, 'packages', name)
   const manifest = JSON.parse(
     await fs.readFile(path.join(source, 'package.json'), 'utf8'),
@@ -34,7 +41,7 @@ for (const name of ['bytemd', 'react', 'vue', 'vue-next']) {
   const rewritten = rewriteManifest(manifest, { bytemd: coreManifest.version })
   const stage = path.join(output, 'staging', name)
   await fs.mkdir(stage, { recursive: true })
-  for (const file of [...manifest.files, 'LICENSE']) {
+  for (const file of [...manifest.files, 'LICENSE', 'README.md']) {
     await fs.cp(path.join(source, file), path.join(stage, file), {
       recursive: true,
     })
@@ -58,12 +65,27 @@ for (const name of ['bytemd', 'react', 'vue', 'vue-next']) {
   )
   assert.deepEqual(actual, rewritten)
   assert.ok(!JSON.stringify(actual).includes('workspace:'))
-  packed.set(name, { directory, source, manifest: actual })
+  const readme = await fs.readFile(path.join(directory, 'README.md'), 'utf8')
+  assert.equal(
+    readme,
+    await fs.readFile(path.join(source, 'README.md'), 'utf8'),
+  )
+  assert.ok(
+    readme.includes(`from '${actual.name}'`),
+    `Missing import for ${actual.name}`,
+  )
+  assert.ok(
+    readme.includes(`${actual.name}@1`),
+    `Missing v1 install for ${actual.name}`,
+  )
   checks.push({
     package: actual.name,
     tarball: path.basename(tarball),
     packed: true,
+    readme: true,
   })
+  if (!name.startsWith('plugin-'))
+    packed.set(name, { directory, source, manifest: actual })
 }
 
 for (const [name, { directory, source, manifest }] of packed) {
@@ -174,6 +196,7 @@ async function checkTypes(
   const program = ts.createProgram([filename], {
     noEmit: true,
     strict: true,
+    verbatimModuleSyntax: true,
     skipLibCheck: true,
     esModuleInterop: true,
     types: [],
@@ -204,8 +227,8 @@ await checkTypes(
     let value = ''
     function change(event: CustomEvent<{ value: string }>) { value = event.detail.value }
   </script>
-  <Editor {value} on:change={change} /><Viewer {value} />
-  <EditorComponent {value} /><ViewerComponent {value} />
+  <Editor {value} documentId="doc-a" on:change={change} /><Viewer {value} />
+  <EditorComponent {value} documentId={0} /><ViewerComponent {value} />
 `,
   { svelte: true },
 )
@@ -219,15 +242,31 @@ await checkTypes(
   { svelte: true, invalid: true },
 )
 await checkTypes(
+  'vue-components',
+  `
+  import { Editor, Viewer } from '@jihua/bytemd-vue-next'
+  import { Viewer as StandaloneViewer } from '@jihua/bytemd-vue-next/viewer'
+  const components = [Editor, Viewer, StandaloneViewer]
+  const props: InstanceType<typeof Editor>['$props'] = {
+    value: '', documentId: 0, mode: 'split', onChange: value => value.toUpperCase(),
+  }
+  const viewer: InstanceType<typeof StandaloneViewer>['$props'] = { value: '' }
+  // @ts-expect-error Invalid editor mode
+  const invalidMode: InstanceType<typeof Editor>['$props'] = { mode: 'invalid' }
+  // @ts-expect-error The viewer accepts Markdown text
+  const invalidValue: InstanceType<typeof Viewer>['$props'] = { value: 123 }
+`,
+)
+await checkTypes(
   'imperative-and-wrapper-types',
   `
   import { Editor, Viewer } from '@jihua/bytemd'
   import type { EditorProps as ReactProps } from '@jihua/bytemd-react'
   const editor = new Editor({ target: document.createElement('div'), props: { value: '' } })
-  editor.$set({ value: 'updated' }); editor.$on('change', () => {}); editor.$destroy()
+  editor.$set({ value: 'updated', documentId: 'next' }); editor.$on('change', () => {}); editor.$destroy()
   const viewer = new Viewer({ target: document.createElement('div'), props: { value: '' } })
   viewer.$set({ value: 'updated' }); viewer.$destroy()
-  const props: ReactProps = { value: '', mode: 'split' }
+  const props: ReactProps = { value: '', documentId: 0, mode: 'split' }
   // @ts-expect-error Markdown text must be a string
   const invalid: ReactProps = { value: 123 }
 `,

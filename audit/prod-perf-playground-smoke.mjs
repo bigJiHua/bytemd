@@ -109,6 +109,29 @@ async function run(mode) {
   const click = (selector) => clickElement(element(selector))
   const toolbar = (label) =>
     click(`.bytemd-toolbar-icon[aria-label=${JSON.stringify(label)}]`)
+  // The sidebar shares the row with the inline-level editor/preview columns.
+  // A block-level sidebar drops below them and is only reachable by scrolling
+  // the body, so panel visibility alone cannot prove it is on screen.
+  const sidebarOnRow = async () => {
+    const layout = await evaluate(`
+      const root=document.querySelector('.bytemd');
+      const sidebar=root.querySelector('.bytemd-sidebar').getBoundingClientRect();
+      const pane=[...root.querySelectorAll('.bytemd-editor,.bytemd-preview')].find(e=>getComputedStyle(e).display!=='none').getBoundingClientRect();
+      const body=root.querySelector('.bytemd-body');
+      return {top:sidebar.top-pane.top,right:root.getBoundingClientRect().right-sidebar.right,height:sidebar.height,bodyOverflow:body.scrollHeight-body.clientHeight};
+    `)
+    assert.ok(Math.abs(layout.top) < 1, `Sidebar top offset ${layout.top}`)
+    assert.ok(
+      layout.right >= 0 && layout.right < 2,
+      `Sidebar right offset ${layout.right}`,
+    )
+    assert.equal(
+      layout.bodyOverflow,
+      0,
+      'Editor body scrolls to reach the sidebar',
+    )
+    return layout
+  }
   const key = async (code, modifiers = 0) => {
     const definition = {
       Enter: ['Enter', 13],
@@ -254,6 +277,7 @@ async function run(mode) {
       await wait(
         `!document.querySelector('.bytemd-toc').classList.contains('bytemd-hidden')`,
       )
+      await sidebarOnRow()
       await clickElement(
         `[...document.querySelectorAll('.bytemd-toc-button')].find(e=>e.textContent.includes('时间线'))`,
       )
@@ -381,6 +405,7 @@ async function run(mode) {
       await wait(
         `!document.querySelector('.bytemd-tool').classList.contains('bytemd-hidden')`,
       )
+      await sidebarOnRow()
       await evaluate(`document.querySelector('.bytemd-tool-toggle').focus()`)
       await key('Enter')
       await wait(
