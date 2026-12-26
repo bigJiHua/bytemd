@@ -247,6 +247,47 @@ test('a stale locales advertisement is removed when the directory is absent', as
   assert.deepEqual(pkg.files, ['dist'])
 })
 
+test('a locales directory linked inside the workspace is advertised; a link leaving it is not', async (t) => {
+  const f = await fixture(t)
+  // A mirror may be a link instead of a copy; junctions need no privilege on Windows.
+  await fs.mkdir(path.join(f.root, 'packages/plugin-math-ssr'))
+  await fs.symlink(
+    path.join(f.root, 'packages/bytemd/locales'),
+    path.join(f.root, 'packages/plugin-math-ssr/locales'),
+    'junction',
+  )
+  await f.write('packages/plugin-math-ssr/package.json', {
+    name: '@bytemd/plugin-math-ssr',
+    description: 'ByteMD plugin to support math formula',
+  })
+  const outside = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'bytemd-generation-locales-'),
+  )
+  t.after(() => fs.rm(outside, { recursive: true }))
+  await fs.mkdir(path.join(f.root, 'packages/plugin-outside'))
+  await fs.symlink(
+    outside,
+    path.join(f.root, 'packages/plugin-outside/locales'),
+    'junction',
+  )
+  await f.write('packages/plugin-outside/package.json', {
+    name: '@bytemd/plugin-outside',
+    description: 'ByteMD plugin that links outside',
+  })
+  await applyGeneration(await planGeneration(f.root))
+  const linked = JSON.parse(
+    await f.read('packages/plugin-math-ssr/package.json'),
+  )
+  assert.equal(linked.exports['./locales/*'], './locales/*')
+  assert.equal(linked.exports['./lib/locales/*'], './locales/*')
+  assert.deepEqual(linked.files, ['dist', 'locales'])
+  const escaped = JSON.parse(
+    await f.read('packages/plugin-outside/package.json'),
+  )
+  assert.equal(escaped.exports['./locales/*'], undefined)
+  assert.deepEqual(escaped.files, ['dist'])
+})
+
 test('private plugins are absent from the public table; directories without manifests are ignored', async (t) => {
   const f = await fixture(t)
   await f.write('packages/plugin-secret/package.json', {

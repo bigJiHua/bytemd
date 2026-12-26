@@ -64,6 +64,13 @@ const parseObject = (text, file) => {
   return value
 }
 const portable = (value) => value.replace(/\\/g, '/').replace(/\/$/, '')
+const insideWorkspace = async (root, target) => {
+  const relative = path.relative(
+    await fs.realpath(root),
+    await fs.realpath(target),
+  )
+  return !relative.startsWith('..') && !path.isAbsolute(relative)
+}
 async function checkParent(root, destination) {
   const relative = path.relative(
     await fs.realpath(root),
@@ -124,9 +131,13 @@ export async function planGeneration(root = rootDir) {
     // locale data; advertising them otherwise breaks consumer resolution.
     let hasLocales = false
     try {
-      hasLocales = (
-        await fs.lstat(path.join(root, 'packages', directory, 'locales'))
-      ).isDirectory()
+      const locales = path.join(root, 'packages', directory, 'locales')
+      // A mirror may be a link to the package it mirrors. Follow it, so a
+      // linked mirror advertises the same files as a checked-out one. A link
+      // that leaves the workspace ships nothing and is ignored.
+      hasLocales =
+        (await fs.stat(locales)).isDirectory() &&
+        (await insideWorkspace(root, locales))
     } catch (error) {
       if (error.code !== 'ENOENT') throw error
     }
