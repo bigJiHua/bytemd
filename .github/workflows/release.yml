@@ -3,6 +3,14 @@ on:
   push:
     tags:
       - v*
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish a release for. Defaults to the pushed tag.
+        required: false
+        type: string
+permissions:
+  contents: write
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -17,6 +25,7 @@ jobs:
       # up to 2a3046a (upstream v1.22.0), so the first fork release starts there
       # instead of at the first imported commit.
       - run: |
-          npx changelogithub --from "$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || echo 2a3046a)"
+          npx --yes changelogithub@15.0.5 --to "$RELEASE_TAG" --from "$(git describe --tags --abbrev=0 --match 'v*' "${RELEASE_TAG}^" 2>/dev/null || echo 2a3046a)"
         env:
           GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
