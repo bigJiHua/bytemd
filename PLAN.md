@@ -280,7 +280,9 @@ Worker 核心、显式安装生成、桌面生产验证、可选尺寸隔离和�
   - CI：fork 以来 GitHub Actions 成功运行数为 0。原因两处，均已修复：① `bf6a4f4`，三个工作流给 `pnpm/action-setup` 同时写了 `version` 与 `packageManager`，action 报 “Multiple versions of pnpm specified”。② `8a79d91`，修复后卡在 `git diff --exit-code`：本机 `packages/plugin-math-ssr/locales` 是未跟踪的符号链接，生成器用 `lstat` 判定无 locale 并从清单删除 locales，CI 上是真实目录则要加回。改为跟随链接且要求目标在工作区内，补回归用例，脚本测试 51/51（覆盖率语句 86.86%、分支 86.75%、函数 81.57%）。`8a79d91` 上 `test`、`style`、`bundlewatch` 全部通过。
   - `plugin-math-ssr` 的清单自此带 locales 导出与打包目录；该插件仍是已发布的 1.22.0，未重新发布。
   - 本机镜像目录联接已处理：`packages/plugin-math-ssr/{locales,src/locales,src/utils}` 与 `packages/{gfm,math,mermaid}/src/locales` 原是未跟踪的目录联接，`pnpm pack` 会整体忽略联接的目录。已逐个替换为与源目录逐字节一致的真实目录（只删联接本身，源目录未动），git 状态不变、无需提交。复核：`packages/` 下无链接，`plugin-math-ssr` 打包 22 个条目含 14 个 locale 文件，14 个 tarball 均无链接条目；完整构建、311/311、脚本 51/51、`generate:check` 与 `test:packages`（`audit/prod-perf-packages-8PHfgv/`）通过。
-  - 遗留：未打 `v1.22.6` 标签；README 体积表待补 1.22.6；主站/Admin 需把核心与 vue-next 升到 `^1.22.6`，升级后可删除 `fix-bytemd-block.mjs`。
+  - 标签与发布说明：`v1.22.6`（带注释，最终指向 `eb678c8`）已推送，[GitHub Release](https://github.com/bigJiHua/bytemd/releases/tag/v1.22.6) 已由 `release.yml` 正式发布，非草稿、非预发布。`9b86acb` 修正此前不存在的 npm 包名 `changlogithub`，并用 `--from` 取上一个 `v*` 标签作为起点，找不到时回退到 `2a3046a`（fork 首个提交的父提交，即上游 `v1.22.0`）。首轮仍以退出码 1 结束且未创建 Release，未能读取具体 stderr，未认定根因；`eb678c8` 显式授予 `contents: write`、固定 `changelogithub@15.0.5`、指定 `--to` 并支持传入已有标签手动重试。在尚无 Release 时将标签重建到该修复提交，随后 [release 工作流](https://github.com/bigJiHua/bytemd/actions/runs/51964712076) 成功，`test`、`style`、`bundlewatch` 也全部通过。已核对发布说明的比较链接为 `2a3046a...v1.22.6`，该范围最终共 32 个 fork 提交，不含上游历史。
+  - 体积表：对比脚本增加 `@jihua/bytemd@1.22.6`，2026-12-26 同一轮实测（Node 24.22.2、npm 11.19.1、Vite 5.4.21，`audit/prod-perf-npm-bundles-8eUdbA/`）：1.22.6 解包 4,583,544 字节 / 141 文件，JS gzip 219,894、CSS gzip 5,753、合计 225,647，比 1.22.4 多 1,945 字节（+0.87%）。同轮重测的 1.22.4 JS gzip 为 217,984，比 12-23 记录的 217,841 多 143 字节（依赖解析漂移），表格三行统一取这一轮数据。
+  - 遗留：主站/Admin 需把核心与 vue-next 升到 `^1.22.6`，升级后可删除 `fix-bytemd-block.mjs`。
 
 - 2026-12-26 CM5 最终验收与 `1.22.6` 发包准备（独立复核下一条的修复；本条写就时尚未提交、未发布，提交与发布见上一条）。
 
