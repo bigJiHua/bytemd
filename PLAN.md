@@ -272,7 +272,16 @@ Worker 核心、显式安装生成、桌面生产验证、可选尺寸隔离和�
 
 ## 进度日志
 
-- 2026-12-26 CM5 最终验收与 `1.22.6` 发包准备（独立复核下一条的修复；仍在 `main` 工作区，未提交、未发布）。
+- 2026-12-26 提交、合并 `main`、发布 `1.22.6`，并修复自 fork 起从未通过的 CI。
+
+  - Git：发布内容提交为 `5a70373`（77 个文件，+3608/−924），先落在分支 `release/1.22.6`，按指示快进合并到 `main` 后删除该分支；此后发布只使用 `main`。本机 shell 没有配置 git 身份，提交时用一次性参数沿用仓库历史的 `bigjihua`，未改任何配置。提交前对全部新增内容做了密钥、内网地址、邮箱、本机路径扫描（零命中），并去掉了进度日志里的兄弟项目目录名。
+  - npm：`node scripts/publish-jihua.mjs bytemd @bytemd/react @bytemd/vue @bytemd/vue-next` 定向发布，`@jihua/bytemd@1.22.6` 与三个包装包均 published，`latest` 由 1.22.4 / 1.22.5 推进到 1.22.6。包装包依赖 `bytemd: npm:@jihua/bytemd@1.22.6`，无 `workspace:`，`author`/`license` 原样。registry 核对：下载的 tarball sha1 与 registry 记录一致；核心 132 个文件、vue-next 19 个文件与本地构建逐文件相同；干净目录 `npm install` 后 `bytemd` 解析为 `@jihua/bytemd@1.22.6`，核心 SSR 入口、`@jihua/bytemd-vue-next` 与其 `/async` 均可加载。发布令牌只经环境变量传入。
+  - registry 同步有延迟：发布后约 1 分钟元数据仍是旧值，约 3 分钟版本可见，约 5 分钟 tarball 可下载。期间曾据一次查询误判为“未发布”，以绕过缓存并重试的请求为准。
+  - CI：fork 以来 GitHub Actions 成功运行数为 0。原因两处，均已修复：① `bf6a4f4`，三个工作流给 `pnpm/action-setup` 同时写了 `version` 与 `packageManager`，action 报 “Multiple versions of pnpm specified”。② `8a79d91`，修复后卡在 `git diff --exit-code`：本机 `packages/plugin-math-ssr/locales` 是未跟踪的符号链接，生成器用 `lstat` 判定无 locale 并从清单删除 locales，CI 上是真实目录则要加回。改为跟随链接且要求目标在工作区内，补回归用例，脚本测试 51/51（覆盖率语句 86.86%、分支 86.75%、函数 81.57%）。`8a79d91` 上 `test`、`style`、`bundlewatch` 全部通过。
+  - `plugin-math-ssr` 的清单自此带 locales 导出与打包目录；该插件仍是已发布的 1.22.0，未重新发布。
+  - 遗留：本机 `packages/plugin-math-ssr/{locales,src/utils}` 与 `packages/{gfm,math,math-ssr,mermaid}/src/locales` 仍是未跟踪的符号链接，`pnpm pack` 会整体忽略链接的 `locales` 目录，下次在本机发布插件前须先恢复为被跟踪的真实文件。未打 `v1.22.6` 标签；README 体积表待补 1.22.6；主站/Admin 需把核心与 vue-next 升到 `^1.22.6`，升级后可删除 `fix-bytemd-block.mjs`。
+
+- 2026-12-26 CM5 最终验收与 `1.22.6` 发包准备（独立复核下一条的修复；本条写就时尚未提交、未发布，提交与发布见上一条）。
 
   - 独立重跑，不沿用对方证据：`pnpm build`、`pnpm test`（28 文件 311/311）、`pnpm run test:scripts:coverage`（50/50；语句/行 86.68%、分支 86.69%、函数 81.08%）、`pnpm generate:check`、`pnpm style`、`git diff --check` 均通过；`test:packages` 28 项检查、14 个 tarball 通过（`audit/prod-perf-packages-bWUCvS/`），`test:playground` 开发与生产各 18/18（`audit/prod-perf-playground-c2by81/`）。浏览器专项按对方记录的命令在 Chrome 159、Edge 154 重跑 288 + 62 = 350/350 通过；该跑测脚本只在本地忽略目录，未入库。
   - 差分验证：把新增的 `editor-integrity.test.ts` 原样放到已发布的 1.22.4 核心源码（`dfade22`）上运行，61 项中 57 项失败、4 项通过，失败全部是行为断言而非脚手架错误；同一文件在新代码上 61/61。通过的 4 项是对照组或原有正确行为。反选后插入链接/图片的旧缺陷已复现：1.22.4 下 Ctrl+K / Ctrl+I 选中的是标签内的文字（如 `cde`），继续输入得到 `[abDESTfg](url)`；正选与未选中时新旧版本都选中 `url`，没有行为变化。临时目录已删除。

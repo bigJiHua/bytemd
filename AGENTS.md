@@ -15,7 +15,7 @@
 ```sh
 pnpm build          # 完整构建（clean + build.mjs + tsc --build）
 pnpm test           # Vitest 核心回归（当前 28 文件 311 用例；一次运行用 pnpm run test --run）
-pnpm run test:scripts  # Node 脚本测试（当前 50 用例，自动发现全部测试文件）
+pnpm run test:scripts  # Node 脚本测试（当前 51 用例，自动发现全部测试文件）
 pnpm run test:scripts:coverage # 四个关键脚本的覆盖率门槛，CI 执行此命令
 pnpm run test:packages # 构建后实际 tarball 消费、Svelte 类型/生产构建与纯入口/SSR
 pnpm run test:playground # 已构建包后，独立 Chrome 实测开发 + 生产 playground
@@ -39,6 +39,11 @@ node scripts/publish-jihua.mjs --restore   # 发布中断后从备份还原 mani
 5. **测量先订阅后执行**：CDP 事件等待必须在触发动作之前订阅；页面求值包在函数中并检查 `exceptionDetails`。
 6. **批处理纪律**：一次一个批次，每批完成即跑全量回归（`pnpm test` + `pnpm run test:scripts` + `pnpm build` + `pnpm generate:check`）并更新 `PLAN.md` 进度日志。
 7. **本地化/工具镜像目录**：仓库不再使用 git 符号链接（Windows `core.symlinks=false` 下不可用）。各插件包保留双份目录：`packages/*/src/locales/`（构建消费）与 `packages/*/locales/`（npm 发布，唯一内容源），以及 `packages/plugin-math-ssr/{locales,src/utils}/` 镜像 `packages/plugin-math/{locales,src/utils}/`。修改文案/共享 utils 时只改源侧（顶层 `locales/`、`plugin-math/src/utils/`），并把镜像侧同步为字节一致；`scripts/test/hygiene.test.mjs` 会校验两侧一致，`packages/bytemd/src/locales` 已删除且不得重建。
+8. **CI 与发布**：发布与发布记录直接提交到 `main`，不建也不保留 release 分支。GitHub Actions 自 fork 起从未通过，2026-12-26 才修复，三处都要保持：`pnpm/action-setup` 只读取 `package.json` 的 `packageManager`，工作流不要再写 `version`；`scripts/generate.mjs` 用 `git diff --exit-code` 守护，生成器改动的 JSON 需再用 prettier 格式化回仓库风格（生成器对 JSON 等价的内容不重写）；`generate` 跟随工作区内的 `locales` 链接判定是否发布 locale。本机若把镜像目录做成未跟踪的符号链接，`pnpm pack` 会整体忽略该目录，所以发布任何包前先确认 `packages/*/locales` 是被跟踪的真实文件（`git status` 干净不等于如此）。发布后 registry 的元数据和 tarball 约 5 分钟才全部可见，核对要用绕过缓存并带重试的请求，不能只凭脚本输出或一次查询下结论。
+
+## 最新发布（2026-12-26）
+
+`@jihua/bytemd@1.22.6` 与 `@jihua/bytemd-{react,vue,vue-next}@1.22.6` 已发布（`latest`），内容为 CM5 正文数据完整性修复（`documentId` 文档隔离、迟到上传/拖放/文本读取不再串写、只读拦截、IME 与上传并发、反选链接）。发布经过、独立验收、差分验证、独立审查的三项行为变化与 CI 修复见 PLAN 进度日志 2026-12-26 各条。`main` 上的提交：`5a70373`（发布）、`bf6a4f4` 与 `8a79d91`（CI 修复）；`8a79d91` 起 `test`、`style`、`bundlewatch` 三个工作流全部通过。
 
 ## 最新 playground 验收（2026-11-04）
 
